@@ -169,22 +169,15 @@ export component CollectionPage inherits Rectangle {
                 font-size: Theme.caption;
                 wrap: word-wrap;
             }
+
+            // Scrolls with the rest: a tall header may leave no room for them on the screen.
+            if Collection.busy.loading || Collection.busy.problem != Problem.none: BusyArea {
+                busy: Collection.busy;
+            }
+            if Collection.track-count == 0 && !Collection.hidden-content && !Collection.busy.loading && Collection.busy.problem == Problem.none: EmptyNote {
+                text: @tr("No tracks yet.");
+            }
         }
-    }
-
-    if Collection.track-count == 0 && !Collection.hidden-content && !Collection.busy.loading && Collection.busy.problem == Problem.none: EmptyNote {
-        x: Theme.gap-xxl;
-        y: root.height / 2;
-        width: root.width - 2 * Theme.gap-xxl;
-        height: root.height / 2 - Theme.dock-height;
-        text: @tr("No tracks yet.");
-    }
-
-    if Collection.busy.loading || Collection.busy.problem != Problem.none: BusyArea {
-        // Below what is already known. A tall header leaves little room: the message keeps its own.
-        y: min(header.preferred-height, root.height - self.height - Theme.dock-height);
-        height: max(root.height - header.preferred-height - Theme.dock-height, 192px);
-        busy: Collection.busy;
     }
 
     PageBar {

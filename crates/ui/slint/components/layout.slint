@@ -58,7 +58,8 @@ export component Shelf inherits VerticalLayout {
 }
 
 // What a region shows while it has no content: still placeholders, or the reason and a way out.
-export component BusyArea inherits Rectangle {
+// Fills a region of its own; in a page that scrolls, takes the height it needs under the header.
+export component BusyArea inherits VerticalLayout {
     in property <Busy> busy;
     in property <int> rows: 6;
 
@@ -129,6 +130,7 @@ export component BusyArea inherits Rectangle {
 
 // Says why a region is empty when nothing is wrong.
 export component EmptyNote inherits Text {
+    min-height: 144px;
     color: Theme.text-dim;
     font-size: Theme.body;
     horizontal-alignment: center;

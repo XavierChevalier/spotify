@@ -6,8 +6,9 @@ use i_slint_core::lengths::LogicalEdges;
 use sillon_application::{Notice, ports::PortError};
 use sillon_domain::EntryId;
 use sillon_presentation::{
-    BusyState, CollectionView, Intent, ItemAction, LibraryFilter, NoticeView, OnboardingStep,
-    OnboardingView, Route, SearchFilter, SearchView, SheetView, ShellView, Tab, ViewUpdate,
+    ArtistView, BusyState, CollectionView, Intent, ItemAction, LibraryFilter, NoticeView,
+    OnboardingStep, OnboardingView, Route, SearchFilter, SearchView, SheetView, ShellView, Tab,
+    ViewUpdate,
 };
 use slint::LogicalPosition;
 
@@ -392,32 +393,62 @@ fn results_that_do_not_grow_are_left_alone(stage: &mut Stage) {
     assert_eq!(stage.intents(), [Intent::LoadMore], "another filter starts over");
 }
 
+/// Under the header, what waits or failed; under that, once scrolled to the end, the dock.
+fn is_below_the_header(stage: &Stage, header: &str, content: &str) {
+    let (_, header) = stage.extent_of(header);
+    let (top, _) = stage.extent_of(content);
+    assert!(top >= header, "{content:?} at {top}, header down to {header}");
+}
+
 fn waiting_never_covers_the_header_of_a_page(stage: &mut Stage) {
-    let known = content::collection();
-    let page = Some(Route::Album("salins".into()));
-    stage.draw(ViewUpdate::Shell(ShellView { page, depth: 1, ..shell() }));
-    let waiting =
-        |busy| ViewUpdate::Collection(CollectionView { busy, tracks: [].into(), ..known.clone() });
-    stage.draw(waiting(BusyState::Loading));
-    stage.settle();
-    let (_, header) = stage.extent_of("Shuffle");
-    let (rows, _) = stage.extent_of("Loading");
-    assert!(rows >= header, "rows at {rows}, header down to {header}");
+    stage.draw(ViewUpdate::Player(content::player()));
+    let show = |route, update| {
+        stage.draw(update);
+        stage.draw(ViewUpdate::Shell(ShellView { page: Some(route), depth: 1, ..shell() }));
+        stage.settle();
+    };
+    let failed = || BusyState::Failed(PortError::Offline);
+    let try_again = || {
+        let start = at(180.0, 440.0);
+        stage.swipe(start, below(start, -340.0), SLOWLY);
+        stage.settle();
+        let (_, end) = stage.extent_of("Try again");
+        let (dock, _) = stage.extent_of("Open the player: Marées basses, Ondine Varel");
+        assert!(end <= dock, "the button goes down to {end}, behind the dock at {dock}");
+        stage.tap("Try again");
+        assert_eq!(stage.intents(), [Intent::Refresh]);
+    };
+    for (width, height, covered) in [
+        (360.0, 640.0, LogicalEdges::new(24.0, 48.0, 0.0, 0.0)),
+        (390.0, 844.0, LogicalEdges::default()),
+    ] {
+        stage.resize(width, height, covered);
+        for known in [content::collection(), content::wordy_playlist()] {
+            let page = |busy| {
+                let view = CollectionView { busy, tracks: [].into(), ..known.clone() };
+                show(Route::Album("salins".into()), ViewUpdate::Collection(view));
+            };
+            page(BusyState::Loading);
+            is_below_the_header(stage, "Shuffle", "Loading");
+            page(failed());
+            is_below_the_header(stage, "Shuffle", "You are offline.");
+            try_again();
 
-    stage.draw(waiting(BusyState::Failed(PortError::Offline)));
-    stage.settle();
-    let (reason, _) = stage.extent_of("You are offline.");
-    assert!(reason >= header, "message at {reason}, header down to {header}");
-    stage.tap("Try again");
-    assert_eq!(stage.intents(), [Intent::Refresh]);
-
-    let page = Some(Route::Artist("ondine".into()));
-    stage.draw(ViewUpdate::Shell(ShellView { page, depth: 1, ..shell() }));
-    stage.draw(ViewUpdate::Artist(content::awaited_artist()));
-    stage.settle();
-    let (_, header) = stage.extent_of("Following");
-    let (rows, _) = stage.extent_of("Loading");
-    assert!(rows >= header, "rows at {rows}, header down to {header}");
+            let mut empty = CollectionView { tracks: [].into(), ..known.clone() };
+            empty.header.track_count = 0;
+            show(Route::Album("salins".into()), ViewUpdate::Collection(empty));
+            is_below_the_header(stage, "Shuffle", "No tracks yet.");
+        }
+        let page = |busy| {
+            let view = ArtistView { busy, ..content::awaited_artist() };
+            show(Route::Artist("ondine".into()), ViewUpdate::Artist(view));
+        };
+        page(BusyState::Loading);
+        is_below_the_header(stage, "Following", "Loading");
+        page(failed());
+        is_below_the_header(stage, "Following", "You are offline.");
+        try_again();
+    }
 }
 
 fn the_page_of_the_browser_can_be_opened_again(stage: &mut Stage) {

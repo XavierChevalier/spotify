@@ -237,6 +237,17 @@ pub fn own_playlist() -> CollectionView {
     }
 }
 
+/// A playlist whose name and description take several lines.
+pub fn wordy_playlist() -> CollectionView {
+    let mut playlist = own_playlist();
+    playlist.header.title = "Un titre bien trop long pour tenir sur une seule ligne".into();
+    playlist.header.description =
+        "Des morceaux inventés pour marcher longtemps, sans jamais regarder l’heure, jusqu’à ce \
+         que la pluie s’arrête ou que la batterie se vide."
+            .into();
+    playlist
+}
+
 pub fn artist_page() -> ArtistView {
     ArtistView {
         uri: Some(MediaUri::Artist("ondine".into())),

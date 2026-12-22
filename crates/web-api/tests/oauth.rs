@@ -119,6 +119,14 @@ fn a_code_is_traded_for_tokens() {
 }
 
 #[test]
+fn a_token_never_lasts_more_than_a_day() {
+    let answer = json!({ "access_token": "acc", "expires_in": u64::MAX });
+    let server = TestServer::new([Answer::json(&answer)]);
+    let grant = in_app(server.url()).refresh(&Secret::new("ref")).unwrap();
+    assert_eq!(grant.access.expires_in, Duration::from_hours(24));
+}
+
+#[test]
 fn a_refresh_may_keep_the_previous_refresh_token() {
     let server = TestServer::new([Answer::json(&json!({ "access_token": "acc" }))]);
     let grant = in_app(server.url()).refresh(&Secret::new("ref")).unwrap();

@@ -559,3 +559,6 @@ msgstr "Ce que vous écoutez apparaîtra ici."
 
 msgid "No tracks yet."
 msgstr "Pas encore de titres."
+
+msgid "Your browser is signed in with another account: music played inside Sillon will use that one."
+msgstr "Votre navigateur est connecté à un autre compte : c’est lui que la musique jouée dans Sillon utilisera."

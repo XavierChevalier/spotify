@@ -9,6 +9,8 @@ use crate::{
 
 const REFRESH_TOKEN: &str = "account.refresh-token";
 const IN_APP_CREDENTIALS: &str = "account.in-app-credentials";
+/// Every name a [`SecretStore`] has to accept, for the tests of its implementations.
+pub const SECRET_NAMES: [&str; 2] = [REFRESH_TOKEN, IN_APP_CREDENTIALS];
 const CLIENT_ID: &str = "account.client-id";
 /// Whose library the local copy is. Outlives a revoked authorization.
 const OWNER: &str = "account.owner";

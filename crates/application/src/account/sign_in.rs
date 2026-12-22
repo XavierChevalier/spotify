@@ -1,5 +1,7 @@
 use std::sync::Arc;
 
+use sillon_domain::UserProfile;
+
 use super::{
     redirect::{Answer, Redirect},
     session::{Access, Challenge, Verdict},
@@ -10,8 +12,8 @@ use crate::{
     AccountState, AppEvent, Notice,
     library::{Library, Pages},
     ports::{
-        AuthorizationScope, BrowserLauncher, Entropy, JobRunner, NativeSession, PortError,
-        PortResult, RedirectListener, RemoteLibrary, Secret,
+        AuthorizationScope, BrowserLauncher, Entropy, JobRunner, NativeLogin, NativeSession,
+        PortError, PortResult, RedirectListener, RemoteLibrary, Secret,
     },
 };
 
@@ -57,6 +59,11 @@ impl Account {
     /// The client id of the last sign-in, to offer it again.
     pub fn client_id(&self) -> Option<String> {
         self.ports.tokens.vault.client_id()
+    }
+
+    /// Whose data is on this phone. Outlives a session that was revoked or could not be read.
+    pub fn last_owner(&self) -> Option<UserProfile> {
+        self.ports.tokens.vault.owner().ok().flatten()
     }
 
     /// Opens the session left by the previous run, without network. Always tells the state.
@@ -224,12 +231,18 @@ impl Account {
     // --- In-app playback -------------------------------------------------------------------
 
     fn enable_in_app(&self, attempt: u64, token: &Secret) -> PortResult<()> {
-        let credentials = self.ports.native.connect_with_token(token)?;
+        let NativeLogin { user, credentials } = self.ports.native.connect_with_token(token)?;
         let tokens = &self.ports.tokens;
         let completed = tokens.update(|session, effects| {
             let completed = session.complete(attempt);
             if completed {
                 tokens.store(effects, move |vault| vault.save_in_app_credentials(&credentials));
+                // Their choice, since they approved it, but not one to make without noticing.
+                let same =
+                    |owner: &UserProfile| owner.id.as_str().eq_ignore_ascii_case(user.as_str());
+                if !matches!(session.state(), AccountState::SignedIn(ref owner) if same(owner)) {
+                    tokens.emit(effects, AppEvent::Notice(Notice::InAppAccountDiffers));
+                }
             }
             completed
         });

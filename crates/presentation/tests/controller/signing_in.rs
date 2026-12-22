@@ -1,7 +1,7 @@
 use std::sync::atomic::Ordering;
 
 use sillon_application::{Notice, playback::PlaybackMode, ports::PortError, testing::sample};
-use sillon_domain::EqPreset;
+use sillon_domain::{EqPreset, UserProfile};
 use sillon_presentation::{Intent, OnboardingStep, Route, SettingChange, Tab};
 
 use crate::harness::{App, CLIENT_ID, Outside, publish_album};
@@ -92,6 +92,28 @@ fn signing_out_leaves_nothing_on_screen() {
     assert!(!screen.player.visible);
     assert!(screen.library.items.is_empty() && screen.home.sections.is_empty());
     assert_eq!(&*screen.home.user_name, "");
+}
+
+#[test]
+fn someone_else_never_finds_what_the_previous_user_left() {
+    let outside = Outside::default();
+    publish_album(&outside, "x", "a b");
+    let mut app = App::signed_in(outside);
+    app.send(Intent::Open(Route::Album("x".into())));
+    app.send(Intent::PlayRow(0));
+    app.send(Intent::QueryChanged("marées".into()));
+    app.send(Intent::SubmitQuery);
+
+    app.outside.lose_secrets();
+    let mut app = app.restart();
+    assert!(!app.screen().shell.signed_in);
+    app.outside.account.set_profile(UserProfile { id: "someone".into(), ..sample::user() });
+    app.sign_in();
+    app.send(Intent::Change(SettingChange::Mode(PlaybackMode::Remote)));
+    let screen = app.screen();
+    assert!(screen.shell.signed_in);
+    assert!(screen.search.recent.is_empty());
+    assert!(!screen.player.visible);
 }
 
 #[test]

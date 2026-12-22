@@ -150,7 +150,7 @@ impl PkceClient {
         Ok(AuthorizationGrant {
             access: AccessToken {
                 token: Secret::new(dto.access_token),
-                expires_in: dto.expires_in.map_or(DEFAULT_LIFETIME, Duration::from_secs),
+                expires_in: dto.expires_in.map_or(DEFAULT_LIFETIME, http::at_most_a_day),
             },
             refresh: dto.refresh_token.map(Secret::new),
         })

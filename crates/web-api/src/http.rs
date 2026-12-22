@@ -56,13 +56,18 @@ pub(crate) fn agent(base_url: &str) -> Agent {
         .into()
 }
 
+/// The service gives durations in seconds. An absurd one must not overflow a later addition.
+pub(crate) fn at_most_a_day(seconds: u64) -> Duration {
+    Duration::from_secs(seconds).min(Duration::from_hours(24))
+}
+
 pub(crate) fn exchange(agent: &Agent, request: Request<&[u8]>) -> PortResult<Answer> {
     let mut response = agent.run(request).map_err(|error| failure(&error))?;
     let retry_after = response
         .headers()
         .get(RETRY_AFTER)
         .and_then(|value| value.to_str().ok()?.trim().parse().ok())
-        .map_or(DEFAULT_RETRY_AFTER, Duration::from_secs);
+        .map_or(DEFAULT_RETRY_AFTER, at_most_a_day);
     let body = response.body_mut().with_config().limit(MAX_BODY).read_to_vec();
     Ok(Answer {
         status: response.status().as_u16(),

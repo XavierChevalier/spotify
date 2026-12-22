@@ -10,7 +10,7 @@ use librespot_core::{
 };
 use librespot_protocol::extended_metadata::{BatchedEntityRequest, BatchedExtensionResponse};
 use sillon_application::ports::{PortError, PortResult};
-use sillon_domain::MediaUri;
+use sillon_domain::{MediaUri, UserId};
 use tokio::{
     runtime::{Handle, Runtime},
     time::timeout,
@@ -102,9 +102,11 @@ impl Connector for LiveConnector {
             let _ = timeout(COUNTRY_TIMEOUT, country_known(&session)).await;
             Ok::<_, PortError>(session)
         })?;
-        let credentials = credentials::to_secret(session.username(), session.auth_data())?;
+        let user = session.username();
+        let credentials = credentials::to_secret(user.clone(), session.auth_data())?;
         let handle = self.runtime.handle().clone();
-        Ok(Opened { service: Arc::new(LiveService { session, handle }), credentials })
+        let service = Arc::new(LiveService { session, handle });
+        Ok(Opened { service, user: UserId::new(user), credentials })
     }
 }
 

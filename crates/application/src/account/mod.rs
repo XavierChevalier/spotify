@@ -13,5 +13,6 @@ mod tests;
 pub use preferences::{Language, Preferences, PreferencesStore};
 pub use sign_in::{Account, AccountPorts};
 pub use tokens::{AccountTokens, TokenPorts};
+pub use vault::SECRET_NAMES;
 
 crate::library::opaque_debug!(Account, AccountPorts, AccountTokens, TokenPorts, PreferencesStore);

@@ -644,6 +644,14 @@ fn authorizing_in_app_playback_connects_and_keeps_the_credentials() {
 }
 
 #[test]
+fn in_app_playback_with_another_account_does_not_go_unnoticed() {
+    let world = World::signed_in();
+    world.outside.native.set_user(other_user().id);
+    world.enable_in_app();
+    assert!(world.news().contains(&AppEvent::Notice(Notice::InAppAccountDiffers)));
+}
+
+#[test]
 fn a_refused_in_app_authorization_changes_nothing_else() {
     let world = World::signed_in();
     world.outside.native.script.fail(NativeCall::ConnectWithToken, PortError::PremiumRequired);

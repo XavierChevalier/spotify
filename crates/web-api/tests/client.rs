@@ -97,6 +97,14 @@ fn a_long_rate_limit_is_reported_at_once() {
 }
 
 #[test]
+fn an_absurd_rate_limit_is_cut_to_a_day() {
+    let forever = Answer::refusal(429, None).header("Retry-After", &u64::MAX.to_string());
+    let (_server, client) = service([forever]);
+    let expected = PortError::RateLimited { retry_after: Duration::from_hours(24) };
+    assert_eq!(client.track(&"a".into()), Err(expected));
+}
+
+#[test]
 fn a_rate_limit_without_a_delay_gets_a_cautious_one() {
     let (_server, client) = service([Answer::refusal(429, None)]);
     let expected = PortError::RateLimited { retry_after: Duration::from_secs(30) };

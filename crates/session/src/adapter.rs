@@ -3,8 +3,8 @@ use std::{fmt, sync::Arc};
 use librespot_core::SpotifyId;
 use sillon_application::library::HiddenPlaylists;
 use sillon_application::ports::{
-    ArtistInsights, AudioQuality, Clock, LyricsProvider, NativeSession, PortError, PortResult,
-    RadioProvider, Secret, TrackStream, TrackStreams,
+    ArtistInsights, AudioQuality, Clock, LyricsProvider, NativeLogin, NativeSession, PortError,
+    PortResult, RadioProvider, Secret, TrackStream, TrackStreams,
 };
 use sillon_domain::{Artist, ArtistId, Lyrics, MediaUri, PlaylistId, Track, TrackId};
 
@@ -84,7 +84,7 @@ impl HiddenPlaylists for LibrespotAdapter {
 }
 
 impl NativeSession for LibrespotAdapter {
-    fn connect_with_token(&self, token: &Secret) -> PortResult<Secret> {
+    fn connect_with_token(&self, token: &Secret) -> PortResult<NativeLogin> {
         self.sessions.sign_in(token)
     }
 

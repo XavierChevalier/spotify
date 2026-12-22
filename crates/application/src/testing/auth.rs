@@ -10,10 +10,12 @@ use std::{
 
 use parking_lot::Mutex;
 
-use super::library::Script;
+use sillon_domain::UserId;
+
+use super::{library::Script, sample};
 use crate::ports::{
     AccessToken, AuthorizationGrant, AuthorizationScope, BrowserLauncher, IdentityProvider,
-    IdentityProviders, NativeSession, PortError, PortResult, RedirectListener, Secret,
+    IdentityProviders, NativeLogin, NativeSession, PortError, PortResult, RedirectListener, Secret,
 };
 
 /// Requests the simulated authorization server answers.
@@ -233,6 +235,8 @@ pub enum NativeCall {
 
 #[derive(Debug, Default)]
 struct Native {
+    /// `None`: the sample user.
+    user: Option<UserId>,
     connected: bool,
     issued: u32,
     valid: HashSet<String>,
@@ -247,6 +251,11 @@ pub struct FakeNativeSession {
 }
 
 impl FakeNativeSession {
+    /// The account the browser is signed in to.
+    pub fn set_user(&self, user: UserId) {
+        self.native.lock().user = Some(user);
+    }
+
     /// Credentials issued so far stop working, and the session closes.
     pub fn revoke(&self) {
         let mut native = self.native.lock();
@@ -256,14 +265,15 @@ impl FakeNativeSession {
 }
 
 impl NativeSession for FakeNativeSession {
-    fn connect_with_token(&self, _token: &Secret) -> PortResult<Secret> {
+    fn connect_with_token(&self, _token: &Secret) -> PortResult<NativeLogin> {
         self.script.play(NativeCall::ConnectWithToken, || {
             let mut native = self.native.lock();
             native.issued += 1;
             let credentials = format!("native-{}", native.issued);
             native.valid.insert(credentials.clone());
             native.connected = true;
-            Ok(Secret::new(credentials))
+            let user = native.user.clone().unwrap_or_else(|| sample::user().id);
+            Ok(NativeLogin { user, credentials: Secret::new(credentials) })
         })
     }
 

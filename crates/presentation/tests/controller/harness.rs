@@ -124,6 +124,13 @@ pub struct Outside {
     pages: Arc<MemoryPageCache>,
 }
 
+impl Outside {
+    /// The keystore of the phone was reset: what it kept cannot be read any more.
+    pub fn lose_secrets(&mut self) {
+        self.secrets = Arc::default();
+    }
+}
+
 impl Default for Outside {
     fn default() -> Self {
         let clock = Arc::new(FakeClock::default());

@@ -11,6 +11,7 @@ use std::{
 
 use jni::{InitArgsBuilder, JNIVersion, JavaVM, jni_sig, jni_str, objects::JString, refs::Global};
 use sillon::system::{Platform, System, SystemMediaSession};
+use sillon_application::account::SECRET_NAMES;
 use sillon_application::ports::{
     ArtworkFiles, BrowserLauncher, MediaSession, MediaSessionState, PlayerAppLauncher, PortError,
     Secret, SecretStore,
@@ -29,10 +30,20 @@ fn vm() -> &'static JavaVM {
         let arguments = InitArgsBuilder::new()
             .version(JNIVersion::V1_8)
             .option(format!("-Djava.class.path={}", classes.display()))
+            .option(format!("-Dsillon.secret.names={}", secret_names_rule()))
             .build()
             .unwrap();
         JavaVM::new(arguments).unwrap()
     })
+}
+
+/// The names `SecretVault.kt` accepts.
+fn secret_names_rule() -> &'static str {
+    let vault = include_str!("../../../android/app/src/main/java/app/sillon/player/SecretVault.kt");
+    let rule = vault
+        .split_once("val NAMES = Regex(\"\"\"")
+        .and_then(|(_, rest)| rest.split_once("\"\"\""));
+    rule.expect("the rule about names").0
 }
 
 struct Fixture {
@@ -89,6 +100,19 @@ fn a_secret_comes_back_as_it_was_saved_until_it_is_deleted() {
     system.delete("refresh").unwrap();
     assert_eq!(system.load("refresh"), Ok(None));
     assert_eq!(system.delete("refresh"), Ok(()), "deleting twice is fine");
+}
+
+#[test]
+fn every_secret_of_the_app_has_a_name_the_vault_accepts() {
+    let system = Fixture::new().system;
+    for name in SECRET_NAMES {
+        system.save(name, &Secret::new("x")).unwrap();
+        assert_eq!(system.load(name), Ok(Some(Secret::new("x"))), "{name}");
+        system.delete(name).unwrap();
+    }
+    for name in ["../escape", "a/b", "..", "", ".hidden"] {
+        assert!(system.save(name, &Secret::new("x")).is_err(), "{name:?}");
+    }
 }
 
 #[test]

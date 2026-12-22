@@ -106,6 +106,8 @@ pub enum Notice {
     PlaylistUpdated {
         name: Arc<str>,
     },
+    /// The music played by Sillon belongs to another account than the one signed in.
+    InAppAccountDiffers,
     /// The user asked to free the space taken by the caches.
     CacheCleared,
     /// An action could not be completed and was undone.

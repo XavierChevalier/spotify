@@ -103,6 +103,8 @@ pub struct Controller {
     online: bool,
 
     account: AccountState,
+    /// Whose data is loaded, signed in or not.
+    owner: Option<UserId>,
     client_id: Arc<str>,
     sign_in_error: Option<PortError>,
     /// Just signed in: asked where the music should play.
@@ -150,6 +152,7 @@ impl Controller {
             visible: true,
             online: true,
             account: AccountState::SignedOut,
+            owner: None,
             client_id: Arc::default(),
             sign_in_error: None,
             choosing: false,
@@ -187,6 +190,7 @@ impl Controller {
             self.library.read(&self.cases.library, kind);
         }
         self.read_recent_searches();
+        self.owner = self.cases.account.last_owner().map(|owner| owner.id);
         self.cases.account.restore();
         // Not when the event arrives: the sign-in page would flash in front of someone signed in.
         self.account_changed(self.cases.account.state());

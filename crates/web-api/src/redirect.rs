@@ -3,7 +3,7 @@
 
 use std::{
     fmt,
-    io::{Read, Write},
+    io::{ErrorKind, Read, Write},
     net::{Ipv4Addr, SocketAddr, TcpListener, TcpStream},
     sync::mpsc::{self, Receiver, RecvTimeoutError, Sender, TryRecvError},
     thread,
@@ -202,7 +202,6 @@ fn wait(
 /// the icons and early connections browsers send on their own.
 fn serve(mut visitor: TcpStream, address: SocketAddr) -> std::io::Result<Option<Secret>> {
     visitor.set_nonblocking(false)?;
-    visitor.set_read_timeout(Some(VISIT_TIMEOUT))?;
     visitor.set_write_timeout(Some(VISIT_TIMEOUT))?;
     let request = read_request(&mut visitor)?;
     let target = std::str::from_utf8(&request).ok().and_then(target_of);
@@ -219,11 +218,18 @@ fn serve(mut visitor: TcpStream, address: SocketAddr) -> std::io::Result<Option<
     Ok(redirect)
 }
 
-/// The head of the request: it has no body.
+/// The head of the request: it has no body. The time counts for the whole visit, not for each read:
+/// otherwise a visitor who sends one byte at a time would keep everyone else out.
 fn read_request(visitor: &mut TcpStream) -> std::io::Result<Zeroizing<Vec<u8>>> {
     let mut request = Zeroizing::new(Vec::with_capacity(LONGEST_REQUEST));
     let mut chunk = Zeroizing::new([0; 1024]);
+    let end = Instant::now() + VISIT_TIMEOUT;
     while !request.ends_with(b"\r\n\r\n") && request.len() + chunk.len() <= LONGEST_REQUEST {
+        let left = end.saturating_duration_since(Instant::now());
+        if left.is_zero() {
+            return Err(ErrorKind::TimedOut.into());
+        }
+        visitor.set_read_timeout(Some(left))?;
         match visitor.read(&mut *chunk)? {
             0 => break,
             count => request.extend_from_slice(&chunk[..count]),

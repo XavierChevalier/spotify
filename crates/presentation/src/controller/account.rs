@@ -53,7 +53,16 @@ impl Controller {
         let before = std::mem::replace(&mut self.account, state);
         let was_signed_in = matches!(before, AccountState::SignedIn(_));
         match self.account {
-            AccountState::SignedIn(_) => {
+            AccountState::SignedIn(ref profile) => {
+                let owner = Some(profile.id.clone());
+                if self.owner != owner {
+                    // Someone else: neither their music nor their choice of playing here.
+                    self.cases
+                        .preferences
+                        .update(|preferences| preferences.in_app_playback = false);
+                    self.forget_user();
+                    self.owner = owner;
+                }
                 if !was_signed_in {
                     let opted_in = self.cases.preferences.get().in_app_playback;
                     self.choosing = before == AccountState::Authorizing && !opted_in;

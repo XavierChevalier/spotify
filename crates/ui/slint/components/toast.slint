@@ -31,6 +31,9 @@ export component Toast inherits Rectangle {
         if Notice.kind == NoticeKind.cache-cleared {
             return @tr("The cache is empty.");
         }
+        if Notice.kind == NoticeKind.in-app-account-differs {
+            return @tr("Your browser is signed in with another account: music played inside Sillon will use that one.");
+        }
         return @tr("That did not work.") + " " + Words.problem(Notice.problem);
     }
 

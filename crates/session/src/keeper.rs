@@ -9,7 +9,8 @@ use std::{
 };
 
 use parking_lot::Mutex;
-use sillon_application::ports::{PortError, PortResult, Secret};
+use sillon_application::ports::{NativeLogin, PortError, PortResult, Secret};
+use sillon_domain::UserId;
 
 use crate::service::Service;
 
@@ -23,6 +24,7 @@ pub(crate) enum Login {
 pub(crate) struct Opened {
     pub service: Arc<dyn Service>,
     /// Reusable for later logins.
+    pub user: UserId,
     pub credentials: Secret,
 }
 
@@ -53,7 +55,7 @@ impl SessionKeeper {
     }
 
     /// Opens a session from a fresh access token. The previous one stays until this succeeds.
-    pub fn sign_in(&self, token: &Secret) -> PortResult<Secret> {
+    pub fn sign_in(&self, token: &Secret) -> PortResult<NativeLogin> {
         let account = self.state.lock().account;
         let opened = self.connector.connect(&Login::AccessToken(token.clone()))?;
         let credentials = Some(opened.credentials.clone());
@@ -62,7 +64,7 @@ impl SessionKeeper {
             opened.service.close();
             return Err(PortError::Unauthorized);
         }
-        Ok(opened.credentials)
+        Ok(NativeLogin { user: opened.user, credentials: opened.credentials })
     }
 
     /// Opens a session from credentials returned by [`sign_in`](Self::sign_in). They are kept
@@ -147,7 +149,7 @@ mod tests {
     use std::sync::Barrier;
 
     use super::*;
-    use crate::testing::{CREDENTIALS, FakeConnector, FakeService, TOKEN};
+    use crate::testing::{CREDENTIALS, FakeConnector, FakeService, TOKEN, USER};
 
     fn keeper(connector: &FakeConnector) -> SessionKeeper {
         SessionKeeper::new(Box::new(connector.clone()))
@@ -158,7 +160,8 @@ mod tests {
         let connector = FakeConnector::default();
         let keeper = keeper(&connector);
         assert!(!keeper.is_connected());
-        assert_eq!(keeper.sign_in(&Secret::new(TOKEN)).unwrap().expose(), CREDENTIALS);
+        let login = keeper.sign_in(&Secret::new(TOKEN)).unwrap();
+        assert_eq!((login.user.as_str(), login.credentials.expose()), (USER, CREDENTIALS));
         assert!(keeper.is_connected());
         assert_eq!(connector.logins(), [TOKEN]);
     }

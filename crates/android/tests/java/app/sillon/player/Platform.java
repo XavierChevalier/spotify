@@ -13,6 +13,7 @@ public final class Platform {
     public String cachePath() { return "/data/cache"; }
 
     public String languageTag() { return "fr-CA"; }
+
     public boolean animationsEnabled() { return false; }
 
     public int utcOffsetSeconds() { return -18000; }
@@ -27,13 +28,23 @@ public final class Platform {
     public void leave() { throw new IllegalStateException("no activity"); }
 
     public synchronized boolean saveSecret(String name, byte[] value) {
-        secrets.put(name, value.clone());
+        secrets.put(checked(name), value.clone());
         return !name.equals("refused");
     }
 
-    public synchronized byte[] loadSecret(String name) { return secrets.get(name); }
+    public synchronized byte[] loadSecret(String name) { return secrets.get(checked(name)); }
 
-    public synchronized boolean deleteSecret(String name) { return secrets.remove(name) != null; }
+    public synchronized boolean deleteSecret(String name) {
+        return secrets.remove(checked(name)) != null;
+    }
+
+    /** The rule of SecretVault.kt, read from its source by the test. */
+    private static String checked(String name) {
+        if (!name.matches(System.getProperty("sillon.secret.names"))) {
+            throw new IllegalArgumentException("invalid secret name");
+        }
+        return name;
+    }
 
     public void publishPlayback(String title, String artist, String album, String artworkPath,
             long durationMs, long positionMs, boolean playing, boolean liked) {

@@ -19,24 +19,28 @@ import javax.crypto.spec.GCMParameterSpec
 class SecretVault(context: Context) {
     private val directory = File(context.noBackupFilesDir, "vault")
 
-    fun save(name: String, value: ByteArray): Boolean =
-        try {
+    fun save(name: String, value: ByteArray): Boolean {
+        val target = file(name)
+        // Never the name of a secret: they do not end with a tilde.
+        val temporary = File(directory, "$name~")
+        return try {
             val cipher = Cipher.getInstance(TRANSFORMATION)
             cipher.init(Cipher.ENCRYPT_MODE, key())
             cipher.updateAAD(name.toByteArray())
             val sealed = cipher.iv + cipher.doFinal(value)
             directory.mkdirs()
             // Written aside then renamed: a crash never leaves half a secret.
-            val temporary = File(directory, "$name.tmp")
             temporary.writeBytes(sealed)
-            temporary.renameTo(file(name))
+            temporary.renameTo(target)
         } catch (_: GeneralSecurityException) {
             false
         } catch (_: IOException) {
             false
         } finally {
+            temporary.delete()
             value.fill(0)
         }
+    }
 
     /** `null` when absent or unreadable (the keystore was reset): the user signs in again. */
     fun load(name: String): ByteArray? =
@@ -58,7 +62,7 @@ class SecretVault(context: Context) {
     fun delete(name: String): Boolean = file(name).delete()
 
     private fun file(name: String): File {
-        require(name.all { it.isLetterOrDigit() || it == '-' || it == '_' }) { "invalid secret name" }
+        require(NAMES.matches(name)) { "invalid secret name" }
         return File(directory, name)
     }
 
@@ -86,5 +90,8 @@ class SecretVault(context: Context) {
         const val KEY_BITS = 256
         const val TAG_BITS = 128
         const val IV_BYTES = 12
+
+        /** Never a path. Read by the tests of the Rust side, which hold the real names. */
+        val NAMES = Regex("""[a-zA-Z0-9_-]+(\.[a-zA-Z0-9_-]+)*""")
     }
 }

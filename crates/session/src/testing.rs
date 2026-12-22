@@ -35,6 +35,7 @@ use crate::{
 pub(crate) const NOW_MS: u64 = FakeClock::EPOCH_MS;
 pub(crate) const TOKEN: &str = "t0ken-s3cret";
 pub(crate) const CREDENTIALS: &str = "cr3dentials-s3cret";
+pub(crate) const USER: &str = "ana";
 const KEY: AudioKey = AudioKey(*b"0123456789abcdef");
 
 /// A valid identifier for each number.
@@ -289,6 +290,6 @@ impl Connector for FakeConnector {
         }
         let service = self.0.next.lock().pop_front().unwrap_or_else(|| Ok(Arc::default()))?;
         self.0.opened.lock().push(Arc::clone(&service));
-        Ok(Opened { service, credentials: Secret::new(CREDENTIALS) })
+        Ok(Opened { service, user: USER.into(), credentials: Secret::new(CREDENTIALS) })
     }
 }

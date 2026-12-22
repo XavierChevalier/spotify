@@ -13,7 +13,7 @@ mod storage;
 
 pub use auth::{
     AccessToken, AccessTokens, AuthorizationGrant, AuthorizationScope, IdentityProvider,
-    IdentityProviders, NativeSession, RedirectListener, Secret,
+    IdentityProviders, NativeLogin, NativeSession, RedirectListener, Secret,
 };
 pub use catalog::{
     AlbumDetail, ArtistDetail, ArtistInsights, Catalog, LyricsProvider, PlaylistDetail,

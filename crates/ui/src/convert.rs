@@ -222,6 +222,7 @@ pub fn notice(value: &Notice) -> (ui::NoticeKind, SharedString, i32, ui::Problem
         Notice::AddedToQueue { count } => (Kind::AddedToQueue, "".into(), int(*count), none),
         Notice::PlaylistUpdated { name } => (Kind::PlaylistUpdated, text(name), 0, none),
         Notice::CacheCleared => (Kind::CacheCleared, "".into(), 0, none),
+        Notice::InAppAccountDiffers => (Kind::InAppAccountDiffers, "".into(), 0, none),
         Notice::ActionFailed(error) => (Kind::ActionFailed, "".into(), 0, problem(error)),
     }
 }

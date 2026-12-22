@@ -5,6 +5,7 @@ use std::{
         Arc,
         mpsc::{self, Receiver, RecvTimeoutError},
     },
+    thread,
     time::Duration,
 };
 
@@ -68,6 +69,23 @@ fn the_browser_brings_the_redirect_and_is_told_to_go_back() {
     let (head, body) = page.split_once("\r\n\r\n").unwrap();
     assert!(head.ends_with(&format!("Content-Length: {}", body.len())), "{head}");
     assert_eq!(received(&receiver), format!("http://{address}/login?code=c%2F1&state=s"));
+}
+
+#[test]
+fn a_visitor_who_never_finishes_does_not_keep_the_browser_waiting() {
+    let redirects = Redirects::with(0, LONG);
+    let (receiver, address) = listen_in_app(&redirects);
+    let mut slow = TcpStream::connect(&address).unwrap();
+    let talker = thread::spawn(move || {
+        // Always something to read, never the end. Stops when the server hangs up.
+        while slow.write_all(b"x").is_ok() {
+            thread::sleep(Duration::from_millis(50));
+        }
+    });
+
+    get(&address, "/login?code=c&state=s");
+    assert!(received(&receiver).ends_with("code=c&state=s"));
+    talker.join().unwrap();
 }
 
 #[test]

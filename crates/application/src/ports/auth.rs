@@ -1,5 +1,6 @@
 use std::{fmt, sync::Arc, time::Duration};
 
+use sillon_domain::UserId;
 use zeroize::Zeroizing;
 
 use super::PortResult;
@@ -86,10 +87,19 @@ pub trait AccessTokens: Send + Sync {
     fn reject(&self, token: &Secret);
 }
 
+/// What an authorization of in-app playback gives.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct NativeLogin {
+    /// The account that granted it: the browser may know another one than Sillon.
+    pub user: UserId,
+    /// To connect again later.
+    pub credentials: Secret,
+}
+
 /// The librespot session that makes in-app playback possible. Optional: Sillon works without it.
 pub trait NativeSession: Send + Sync {
-    /// Opens the session from a fresh access token and returns credentials reusable later.
-    fn connect_with_token(&self, token: &Secret) -> PortResult<Secret>;
+    /// Opens the session from a fresh access token.
+    fn connect_with_token(&self, token: &Secret) -> PortResult<NativeLogin>;
 
     fn connect_with_credentials(&self, credentials: &Secret) -> PortResult<()>;
 

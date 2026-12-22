@@ -37,7 +37,7 @@ Il faut Rust (la version est fixée par `rust-toolchain.toml`), un JDK 21, et so
 | `scripts/bench.sh` | Mesure la vitesse et la compare aux budgets de `docs/budgets.tsv` |
 | `scripts/build-apk.sh release arm64-v8a` | Construit l'APK (SDK 36, NDK et `cargo-ndk` nécessaires) |
 
-Chaque *pull request* construit aussi un APK optimisé (ARM 64 bits), à télécharger dans les artefacts de la CI. Il est signé avec une clé de test, différente à chaque fois : désinstallez la version précédente avant d'installer la suivante.
+Chaque *pull request* construit aussi un APK optimisé (ARM 64 bits), à télécharger dans les artefacts de la CI. Il est signé avec une clé de test, gardée d'une construction à l'autre : la nouvelle version s'installe par-dessus l'ancienne. Si Android la refuse, la clé a changé : désinstallez d'abord l'ancienne.
 
 ## Vitesse
 

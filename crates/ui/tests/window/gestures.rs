@@ -362,6 +362,16 @@ fn the_end_of_the_results_asks_for_more(stage: &mut Stage) {
         stage.wait(Duration::from_secs(1));
     }
     assert!(stage.intents().contains(&Intent::LoadMore));
+    // The next page fails, with the list at its very end.
+    for _ in 0..2 {
+        results(stage, SearchView { has_more: false, ..found(40) });
+        results(stage, found(40));
+        stage.wait(Duration::from_mins(1));
+        assert_eq!(stage.intents(), [], "it is not asked for again by itself");
+        stage.swipe(start, below(start, -500.0), Duration::from_millis(200));
+        stage.settle();
+        assert_eq!(stage.intents(), [Intent::LoadMore], "the user asks again");
+    }
     results(stage, SearchView { has_more: false, ..found(50) });
     stage.intents();
     stage.swipe(start, below(start, -500.0), Duration::from_millis(200));
@@ -377,6 +387,16 @@ fn results_that_do_not_grow_are_left_alone(stage: &mut Stage) {
     results(stage, SearchView { has_more: false, ..found(3) });
     results(stage, found(3));
     assert_eq!(stage.intents(), [], "the next page brought nothing");
+    // Nothing is left to scroll, but the user may still want more. As often as they like.
+    let start = at(195.0, 600.0);
+    for _ in 0..2 {
+        stage.swipe(start, below(start, -200.0), SLOWLY);
+        stage.settle();
+        assert_eq!(stage.intents(), [Intent::LoadMore], "once for the whole gesture");
+        results(stage, SearchView { has_more: false, ..found(3) });
+        results(stage, found(3));
+        assert_eq!(stage.intents(), [], "it failed, or brought nothing again");
+    }
 
     stage.tap_at(stage.field("Tracks, artists, albums, playlists"));
     stage.write("é");

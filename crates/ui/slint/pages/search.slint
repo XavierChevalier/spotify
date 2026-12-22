@@ -8,8 +8,8 @@ import { CardRow, TrackRowItem } from "../components/media.slint";
 
 export component SearchPage inherits Rectangle {
     private property <bool> empty: Search.query == "";
-    // Rows there were when more were asked for. A page may bring nothing for this filter: then only
-    // the user asks again, by scrolling.
+    // Rows there were when more were asked for. A page may fail, or bring nothing for this filter:
+    // then only the user asks again, by moving the list.
     private property <int> asked: -1;
     private property <SearchFilter> filter: Search.filter;
     changed filter => {
@@ -154,7 +154,8 @@ export component SearchPage inherits Rectangle {
             }
 
             if !root.empty: Flickable {
-                content-height: results.preferred-height;
+                // Even results that fit on the screen can be moved.
+                content-height: max(self.height + 1px, results.preferred-height);
                 private property <int> rows: Search.tracks.length + Search.cards.length;
                 private property <bool> near-end: Search.has-more && 2 * self.height - self.content-y > self.content-height;
                 function load-more() {
@@ -162,8 +163,17 @@ export component SearchPage inherits Rectangle {
                     Items.load-more();
                 }
                 flicked => {
-                    if self.near-end {
+                    if self.near-end && !asked-lately.running {
+                        asked-lately.start();
                         self.load-more();
+                    }
+                }
+                // One gesture moves the list many times, and a request may fail at once.
+                asked-lately := Timer {
+                    interval: 1s;
+                    running: false;
+                    triggered => {
+                        self.stop();
                     }
                 }
                 // A little later: rows that are not in place yet make the end look near.

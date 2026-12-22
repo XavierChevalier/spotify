@@ -233,6 +233,27 @@ fn a_search_without_answer_says_so_and_can_be_tried_again() {
 }
 
 #[test]
+fn a_following_page_of_results_that_fails_can_be_asked_for_again() {
+    let outside = Outside::default();
+    for number in 0..40 {
+        outside.catalog.add_track(sample::track(&number.to_string()));
+    }
+    let mut app = App::signed_in(outside);
+    app.send(Intent::SelectTab(Tab::Search));
+    app.send(Intent::QueryChanged("track".into()));
+    app.send(Intent::SubmitQuery);
+    app.send(Intent::SetSearchFilter(SearchFilter::Tracks));
+    let first = app.screen().search;
+    assert_eq!((first.tracks.len(), first.has_more), (10, true));
+
+    app.outside.catalog.script.fail_once(CatalogCall::Search, PortError::Offline);
+    app.send(Intent::LoadMore);
+    assert_eq!(app.screen().search, first, "what was found stays, and there is still more");
+    app.send(Intent::LoadMore);
+    assert_eq!(app.screen().search.tracks.len(), 20);
+}
+
+#[test]
 fn the_filter_of_the_search_changes_what_a_row_plays() {
     let outside = Outside::default();
     for id in ["1", "2", "3", "4", "5", "6"] {

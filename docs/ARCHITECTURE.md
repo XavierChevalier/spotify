@@ -7,8 +7,8 @@ Sillon is a minimalist Android music client for a Spotify Premium account, writt
 Dependencies only point downwards. `cargo` enforces it: a crate cannot use what its manifest does not list.
 
 ```
- desktop   android            entry points, platform adapters
-      \     /
+      android                 entry point, platform adapters
+         |
       runtime                 composition root: threads, wiring
      /   |   \------------------------------.
    ui    |    \                              \
@@ -30,6 +30,7 @@ Dependencies only point downwards. `cargo` enforces it: a crate cannot use what 
 | `presentation` | Intents in, view models out. Navigation, formatting | know Slint |
 | `ui` | Slint components, view model binding | hold application logic |
 | `runtime` | Creates everything, owns the threads | hold business rules |
+| `android` | `android_main`, JNI bridge to the Kotlin shell | decide anything |
 
 ## Principles
 

@@ -1,10 +1,23 @@
 [package]
 name = "sillon-runtime"
+description = "Composition root: system services, and the wiring of adapters to use cases."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 publish.workspace = true
+
+[dependencies]
+sillon-application = { workspace = true }
+getrandom = { workspace = true }
+log = { workspace = true }
+parking_lot = { workspace = true }
+sha2 = { workspace = true }
+ureq = { workspace = true }
+
+[dev-dependencies]
+sillon-application = { workspace = true, features = ["testing"] }
+tempfile = { workspace = true }
 
 [lints]
 workspace = true

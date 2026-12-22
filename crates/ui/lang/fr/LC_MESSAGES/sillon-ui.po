@@ -1,0 +1,543 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: sillon-ui\n"
+"Language: fr\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=2; plural=(n > 1);\n"
+
+msgid "Open the player: {}, {}"
+msgstr "Ouvrir le lecteur : {}, {}"
+
+msgid "{} on {}"
+msgstr "{} sur {}"
+
+msgid "Pause"
+msgstr "Pause"
+
+msgid "Play"
+msgstr "Lire"
+
+msgid "Next track"
+msgstr "Titre suivant"
+
+msgid "Listen"
+msgstr "Écouter"
+
+msgid "Search"
+msgstr "Chercher"
+
+msgid "Library"
+msgstr "Bibliothèque"
+
+msgid "Loading"
+msgstr "Chargement"
+
+msgid "Try again"
+msgstr "Réessayer"
+
+msgid "Back"
+msgstr "Retour"
+
+msgid "Clear"
+msgstr "Effacer"
+
+msgid "More actions for {}"
+msgstr "Plus d’actions pour {}"
+
+msgid "Play next"
+msgstr "Lire ensuite"
+
+msgid "Add to the queue"
+msgstr "Ajouter à la file d’attente"
+
+msgid "Remove from the library"
+msgstr "Retirer de la bibliothèque"
+
+msgid "Add to the library"
+msgstr "Ajouter à la bibliothèque"
+
+msgid "Add to a playlist"
+msgstr "Ajouter à une playlist"
+
+msgid "Remove from this playlist"
+msgstr "Retirer de cette playlist"
+
+msgid "Start a radio"
+msgstr "Lancer une radio"
+
+msgid "Go to the album"
+msgstr "Voir l’album"
+
+msgid "Go to the artist"
+msgstr "Voir l’artiste"
+
+msgid "Rename"
+msgstr "Renommer"
+
+msgid "Delete the playlist"
+msgstr "Supprimer la playlist"
+
+msgid "New playlist"
+msgstr "Nouvelle playlist"
+
+msgid "Rename the playlist"
+msgstr "Renommer la playlist"
+
+msgid "Name"
+msgstr "Nom"
+
+msgid "Description"
+msgstr "Description"
+
+msgid "Create"
+msgstr "Créer"
+
+msgid "Save"
+msgstr "Enregistrer"
+
+msgid "Delete “{}”?"
+msgstr "Supprimer « {} » ?"
+
+msgid "It will disappear from your account, on all your devices."
+msgstr "Elle disparaîtra de votre compte, sur tous vos appareils."
+
+msgid "Cancel"
+msgstr "Annuler"
+
+msgid "Delete"
+msgstr "Supprimer"
+
+msgid "Stops in {n} minute"
+msgid_plural "Stops in {n} minutes"
+msgstr[0] "Arrêt dans {n} minute"
+msgstr[1] "Arrêt dans {n} minutes"
+
+msgid "Sleep timer"
+msgstr "Minuteur de sommeil"
+
+msgid "{n} minute"
+msgid_plural "{n} minutes"
+msgstr[0] "{n} minute"
+msgstr[1] "{n} minutes"
+
+msgid "End of the track"
+msgstr "À la fin du titre"
+
+msgid "Turn off the timer"
+msgstr "Désactiver le minuteur"
+
+msgid "Play on"
+msgstr "Écouter sur"
+
+msgid "No player found. Open the official app or turn on a speaker."
+msgstr "Aucun lecteur trouvé. Ouvrez l’application officielle ou allumez une enceinte."
+
+msgid "Menu"
+msgstr "Menu"
+
+msgid "Your account does not allow playing inside Sillon. Playback moves to the official player."
+msgstr "Votre compte n’autorise pas la lecture dans Sillon. Elle continue dans le lecteur officiel."
+
+msgid "Open the official app or turn on a speaker, then try again."
+msgstr "Ouvrez l’application officielle ou allumez une enceinte, puis réessayez."
+
+msgid "“{}” is not available."
+msgstr "« {} » n’est pas disponible."
+
+msgid "Added to the queue"
+msgid_plural "{n} tracks added to the queue"
+msgstr[0] "Ajouté à la file d’attente"
+msgstr[1] "{n} titres ajoutés à la file d’attente"
+
+msgid "“{}” is up to date."
+msgstr "« {} » est à jour."
+
+msgid "That did not work."
+msgstr "L’action a échoué."
+
+msgid "Album"
+msgstr "Album"
+
+msgid "Single"
+msgstr "Single"
+
+msgid "Compilation"
+msgstr "Compilation"
+
+msgid "Playlist"
+msgstr "Playlist"
+
+msgid "Artist"
+msgstr "Artiste"
+
+msgid "{n} track"
+msgid_plural "{n} tracks"
+msgstr[0] "{n} titre"
+msgstr[1] "{n} titres"
+
+msgid "You are offline."
+msgstr "Vous êtes hors connexion."
+
+msgid "Your session has expired. Sign in again."
+msgstr "Votre session a expiré. Reconnectez-vous."
+
+msgid "This needs a Premium account."
+msgstr "Un compte Premium est nécessaire."
+
+msgid "Too many requests. Try again in a moment."
+msgstr "Trop de demandes. Réessayez dans un instant."
+
+msgid "This is no longer available."
+msgstr "Ce contenu n’est plus disponible."
+
+msgid "The service does not share this content."
+msgstr "Le service ne partage pas ce contenu."
+
+msgid "This is not available with your account."
+msgstr "Ce n’est pas disponible avec votre compte."
+
+msgid "No player is open."
+msgstr "Aucun lecteur n’est ouvert."
+
+msgid "Playing inside Sillon is not available for your account."
+msgstr "La lecture dans Sillon n’est pas disponible pour votre compte."
+
+msgid "Something went wrong."
+msgstr "Un problème est survenu."
+
+msgid "Following"
+msgstr "Suivi"
+
+msgid "Follow"
+msgstr "Suivre"
+
+msgid "Shuffle"
+msgstr "Lecture aléatoire"
+
+msgid "Most played"
+msgstr "Les plus écoutés"
+
+msgid "Albums"
+msgstr "Albums"
+
+msgid "Singles and EPs"
+msgstr "Singles et EP"
+
+msgid "Close to {}"
+msgstr "Proches de {}"
+
+msgid "Liked tracks"
+msgstr "Titres aimés"
+
+msgid "More actions"
+msgstr "Plus d’actions"
+
+msgid "The service does not list the tracks of this playlist. It can still be played."
+msgstr "Le service ne communique pas les titres de cette playlist. Vous pouvez quand même l’écouter."
+
+msgid "Good morning"
+msgstr "Bonjour"
+
+msgid "Good afternoon"
+msgstr "Bon après-midi"
+
+msgid "Good evening"
+msgstr "Bonsoir"
+
+msgid "Played recently"
+msgstr "Écoutés récemment"
+
+msgid "On repeat"
+msgstr "En boucle"
+
+msgid "Your artists"
+msgstr "Vos artistes"
+
+msgid "Worth another listen"
+msgstr "À réécouter"
+
+msgid "Settings"
+msgstr "Réglages"
+
+msgid "By name"
+msgstr "Par nom"
+
+msgid "By creator"
+msgstr "Par créateur"
+
+msgid "Most recent"
+msgstr "Les plus récents"
+
+msgid "Find in your library"
+msgstr "Chercher dans votre bibliothèque"
+
+msgid "Playlists"
+msgstr "Playlists"
+
+msgid "Artists"
+msgstr "Artistes"
+
+msgid "Sort: {}"
+msgstr "Tri : {}"
+
+msgid "Show as a list"
+msgstr "Afficher en liste"
+
+msgid "Show as a grid"
+msgstr "Afficher en grille"
+
+msgid "Close the lyrics"
+msgstr "Fermer les paroles"
+
+msgid "Lyrics provided by {}"
+msgstr "Paroles fournies par {}"
+
+msgid "Position"
+msgstr "Position"
+
+msgid "Your music, nothing else."
+msgstr "Votre musique, rien d’autre."
+
+msgid "Sillon connects to your Spotify Premium account. The service asks each user of an independent app for a personal key. It is free and takes two minutes."
+msgstr "Sillon se connecte à votre compte Spotify Premium. Le service demande à chaque utilisateur d’une application indépendante une clé personnelle. Elle est gratuite et prend deux minutes."
+
+msgid "Open the developer site and create an app, with the name of your choice."
+msgstr "Ouvrez le site des développeurs et créez une application, avec le nom de votre choix."
+
+msgid "As redirect address, enter sillon://callback and tick “Web API”."
+msgstr "Comme adresse de redirection, saisissez sillon://callback et cochez « Web API »."
+
+msgid "Copy its client ID here. The secret is not needed: never share it."
+msgstr "Copiez son identifiant client ici. Le secret est inutile : ne le partagez jamais."
+
+msgid "Open the developer site"
+msgstr "Ouvrir le site des développeurs"
+
+msgid "Client ID (32 characters)"
+msgstr "Identifiant client (32 caractères)"
+
+msgid "Sign in"
+msgstr "Se connecter"
+
+msgid "Waiting for your browser"
+msgstr "En attente du navigateur"
+
+msgid "Accept the request on the page that just opened, then come back here. Sillon never sees your password."
+msgstr "Acceptez la demande sur la page qui vient de s’ouvrir, puis revenez ici. Sillon ne voit jamais votre mot de passe."
+
+msgid "Where should the music play?"
+msgstr "Où écouter la musique ?"
+
+msgid "In another player: Sillon drives the official app or a speaker, through the official interface."
+msgstr "Dans un autre lecteur : Sillon pilote l’application officielle ou une enceinte, par l’interface officielle."
+
+msgid "Inside Sillon: no other app is needed. This uses an unofficial library that the terms of the service do not allow. Spotify could restrict your account, and refuses it to some accounts already."
+msgstr "Dans Sillon : aucune autre application n’est nécessaire. Cela utilise une bibliothèque non officielle, que les conditions du service n’autorisent pas. Spotify pourrait restreindre votre compte, et la refuse déjà à certains comptes."
+
+msgid "Use another player"
+msgstr "Utiliser un autre lecteur"
+
+msgid "Play inside Sillon"
+msgstr "Écouter dans Sillon"
+
+msgid "Close the player"
+msgstr "Fermer le lecteur"
+
+msgid "Playing from"
+msgstr "Lecture depuis"
+
+msgid "Remove from liked tracks"
+msgstr "Retirer des titres aimés"
+
+msgid "Like"
+msgstr "J’aime"
+
+msgid "Previous track"
+msgstr "Titre précédent"
+
+msgid "Repeating this track"
+msgstr "Ce titre en boucle"
+
+msgid "Repeating everything"
+msgstr "Tout en boucle"
+
+msgid "Repeat"
+msgstr "Répéter"
+
+msgid "Choose a player"
+msgstr "Choisir un lecteur"
+
+msgid "Lyrics"
+msgstr "Paroles"
+
+msgid "Queue"
+msgstr "File d’attente"
+
+msgid "Close the queue"
+msgstr "Fermer la file d’attente"
+
+msgid "Remove what you added"
+msgstr "Retirer vos ajouts"
+
+msgid "Playing now"
+msgstr "En cours"
+
+msgid "Added by you"
+msgstr "Vos ajouts"
+
+msgid "Next from {}"
+msgstr "À suivre depuis {}"
+
+msgid "Remove {}"
+msgstr "Retirer {}"
+
+msgid "Move {}"
+msgstr "Déplacer {}"
+
+msgid "Nothing comes next."
+msgstr "Rien à suivre."
+
+msgid "Tracks, artists, albums, playlists"
+msgstr "Titres, artistes, albums, playlists"
+
+msgid "All"
+msgstr "Tout"
+
+msgid "Tracks"
+msgstr "Titres"
+
+msgid "Recent searches"
+msgstr "Recherches récentes"
+
+msgid "Clear recent searches"
+msgstr "Effacer les recherches récentes"
+
+msgid "What do you want to hear?"
+msgstr "Que voulez-vous écouter ?"
+
+msgid "Nothing matches “{}”."
+msgstr "Aucun résultat pour « {} »."
+
+msgid "Playback"
+msgstr "Lecture"
+
+msgid "Where the music plays"
+msgstr "Où joue la musique"
+
+msgid "The service refuses playback inside Sillon for this account. Another player is used."
+msgstr "Le service refuse la lecture dans Sillon pour ce compte. Un autre lecteur est utilisé."
+
+msgid "Sillon drives the official app or a speaker."
+msgstr "Sillon pilote l’application officielle ou une enceinte."
+
+msgid "Automatic plays inside Sillon when your account allows it."
+msgstr "Le mode automatique joue dans Sillon quand votre compte le permet."
+
+msgid "Automatic"
+msgstr "Automatique"
+
+msgid "In Sillon"
+msgstr "Dans Sillon"
+
+msgid "Another player"
+msgstr "Autre lecteur"
+
+msgid "Keep the music going"
+msgstr "Continuer la musique"
+
+msgid "Plays similar tracks when the queue ends."
+msgstr "Joue des titres proches quand la file se termine."
+
+msgid "Sound inside Sillon"
+msgstr "Son dans Sillon"
+
+msgid "Quality"
+msgstr "Qualité"
+
+msgid "High uses about 150 MB an hour, normal 75 MB, low 45 MB."
+msgstr "Haute : environ 150 Mo par heure, normale : 75 Mo, basse : 45 Mo."
+
+msgid "Low"
+msgstr "Basse"
+
+msgid "Normal"
+msgstr "Normale"
+
+msgid "High"
+msgstr "Haute"
+
+msgid "No crossfade"
+msgstr "Sans fondu enchaîné"
+
+msgid "Crossfade of {n} second"
+msgid_plural "Crossfade of {n} seconds"
+msgstr[0] "Fondu enchaîné de {n} seconde"
+msgstr[1] "Fondu enchaîné de {n} secondes"
+
+msgid "Crossfade"
+msgstr "Fondu enchaîné"
+
+msgid "Same volume for every track"
+msgstr "Même volume pour tous les titres"
+
+msgid "Mono"
+msgstr "Mono"
+
+msgid "Both channels in each ear."
+msgstr "Les deux canaux dans chaque oreille."
+
+msgid "Equalizer"
+msgstr "Égaliseur"
+
+msgid "Application"
+msgstr "Application"
+
+msgid "Language"
+msgstr "Langue"
+
+msgid "System"
+msgstr "Système"
+
+msgid "Space for the cache"
+msgstr "Espace du cache"
+
+msgid "Tracks already heard start faster. They stay encrypted and are not available offline."
+msgstr "Les titres déjà écoutés démarrent plus vite. Ils restent chiffrés et ne sont pas disponibles hors connexion."
+
+msgid "{} MB"
+msgstr "{} Mo"
+
+msgid "{} GB"
+msgstr "{} Go"
+
+msgid "Empty the cache"
+msgstr "Vider le cache"
+
+msgid "Sign out"
+msgstr "Se déconnecter"
+
+msgid "Sillon {} is free software (GPL-3.0). It is not made or endorsed by Spotify."
+msgstr "Sillon {} est un logiciel libre (GPL-3.0). Il n’est ni créé ni approuvé par Spotify."
+
+msgid "Flat"
+msgstr "Neutre"
+
+msgid "Bass"
+msgstr "Basses"
+
+msgid "Treble"
+msgstr "Aigus"
+
+msgid "Voice"
+msgstr "Voix"
+
+msgid "Acoustic"
+msgstr "Acoustique"
+
+msgid "Electronic"
+msgstr "Électronique"
+
+msgid "Night"
+msgstr "Nuit"

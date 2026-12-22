@@ -1,1 +1,82 @@
-//! Placeholder.
+//! The Slint interface.
+//!
+//! [`Ui`] owns the window. It draws the [`ViewUpdate`](sillon_presentation::ViewUpdate)s it
+//! receives and turns gestures into [`Intent`](sillon_presentation::Intent)s. It takes no
+//! decision: anything worth a test without a window belongs to `sillon-presentation`.
+
+mod actions;
+mod convert;
+mod covers;
+mod render;
+mod tint;
+
+// The generated code follows its own style.
+#[allow(clippy::all, clippy::pedantic, clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+#[allow(missing_debug_implementations, unreachable_pub)]
+mod generated {
+    slint::include_modules!();
+}
+
+use std::{rc::Rc, sync::Arc};
+
+use sillon_application::ports::ArtworkSource;
+use sillon_presentation::{Intent, View, ViewUpdate};
+use slint::ComponentHandle;
+
+pub use generated::AppWindow;
+
+/// Receives what the user does. Called on the UI thread: must return at once.
+pub type Dispatch = Rc<dyn Fn(Intent)>;
+
+/// The window and what keeps it alive. Lives on the UI thread.
+pub struct Ui {
+    window: AppWindow,
+}
+
+impl Ui {
+    /// Creates the window on the platform already chosen with `slint::platform::set_platform`.
+    pub fn new(
+        dispatch: Dispatch,
+        artwork: Arc<dyn ArtworkSource>,
+    ) -> Result<Self, slint::PlatformError> {
+        let window = AppWindow::new()?;
+        covers::install(&window, artwork);
+        actions::connect(&window, &dispatch);
+        Ok(Self { window })
+    }
+
+    pub fn window(&self) -> &AppWindow {
+        &self.window
+    }
+
+    /// Draws one update. On the UI thread.
+    pub fn draw(&self, update: ViewUpdate) {
+        render::apply(&self.window, update);
+    }
+
+    /// A handle that can be given to the core: it may be called from any thread.
+    pub fn view(&self, leave: impl Fn() + Send + Sync + 'static) -> impl View + use<> {
+        RemoteView { window: self.window.as_weak(), leave: Box::new(leave) }
+    }
+
+    /// Shows the window and handles events until the app quits.
+    pub fn run(&self) -> Result<(), slint::PlatformError> {
+        self.window.run()
+    }
+}
+
+struct RemoteView {
+    window: slint::Weak<AppWindow>,
+    leave: Box<dyn Fn() + Send + Sync>,
+}
+
+impl View for RemoteView {
+    fn update(&self, update: ViewUpdate) {
+        if update == ViewUpdate::LeaveApp {
+            (self.leave)();
+            return;
+        }
+        // An error means that the event loop has ended: nobody is watching.
+        let _ = self.window.upgrade_in_event_loop(move |window| render::apply(&window, update));
+    }
+}

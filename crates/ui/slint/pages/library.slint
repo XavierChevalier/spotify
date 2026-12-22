@@ -1,0 +1,221 @@
+import { Theme } from "../tokens.slint";
+import { Icons } from "../icons.slint";
+import { Items, Library, LibraryFilter, LibrarySort } from "../state.slint";
+import { Card, Problem, SubtitleKind } from "../types.slint";
+import { Chip, Icon, IconButton, Pressable } from "../components/controls.slint";
+import { BusyArea, SearchField } from "../components/layout.slint";
+import { CardRow, CardTile } from "../components/media.slint";
+
+component LikedRow inherits Rectangle {
+    height: 76px;
+    Pressable {
+        width: 100%;
+        height: 100%;
+        depth: 0.98;
+        label: @tr("Liked tracks");
+        clicked => {
+            Items.open("sillon:liked");
+        }
+        HorizontalLayout {
+            padding-left: Theme.gap-l;
+            padding-right: Theme.gap-l;
+            spacing: Theme.gap-m;
+            VerticalLayout {
+                alignment: center;
+                Rectangle {
+                    width: 52px;
+                    height: 52px;
+                    border-radius: Theme.radius-art;
+                    background: Theme.accent;
+                    Icon {
+                        source: Icons.heart-solid;
+                        colorize: Theme.on-accent;
+                    }
+                }
+            }
+            VerticalLayout {
+                horizontal-stretch: 1;
+                alignment: center;
+                spacing: 2px;
+                Text {
+                    text: @tr("Liked tracks");
+                    color: Theme.text;
+                    font-weight: Theme.bold;
+                }
+                Text {
+                    text: @tr("{n} track" | "{n} tracks" % Library.liked-count);
+                    color: Theme.text-dim;
+                    font-size: Theme.caption;
+                }
+            }
+        }
+    }
+}
+
+export component LibraryPage inherits Rectangle {
+    private property <int> columns: max(2, floor((root.width - Theme.gap-l) / 172px));
+    private property <length> tile: (root.width - Theme.gap-l) / root.columns - Theme.gap-l;
+    private property <length> row-height: Library.grid ? root.tile + 68px : 68px;
+    private property <int> per-row: Library.grid ? root.columns : 1;
+    private property <length> top: Library.show-liked ? 76px : 0px;
+    private property <int> rows: ceil(Library.cards.length / root.per-row);
+
+    pure function sort-name(sort: LibrarySort) -> string {
+        if sort == LibrarySort.name {
+            return @tr("By name");
+        }
+        if sort == LibrarySort.creator {
+            return @tr("By creator");
+        }
+        return @tr("Most recent");
+    }
+
+    VerticalLayout {
+        padding-top: Theme.inset-top + Theme.gap-m;
+
+        HorizontalLayout {
+            padding-left: Theme.gap-l;
+            padding-right: Theme.gap-xs;
+            Text {
+                horizontal-stretch: 1;
+                text: @tr("Library");
+                color: Theme.text;
+                font-size: Theme.display;
+                font-weight: Theme.heavy;
+                vertical-alignment: center;
+            }
+            IconButton {
+                icon: Icons.plus;
+                label: @tr("New playlist");
+                clicked => {
+                    Library.create-playlist();
+                }
+            }
+        }
+
+        HorizontalLayout {
+            padding: Theme.gap-m;
+            padding-left: Theme.gap-l;
+            padding-right: Theme.gap-l;
+            SearchField {
+                placeholder: @tr("Find in your library");
+                edited(text) => {
+                    Library.query-changed(text);
+                }
+            }
+        }
+
+        HorizontalLayout {
+            padding-left: Theme.gap-l;
+            padding-right: Theme.gap-l;
+            spacing: Theme.gap-s;
+            alignment: start;
+            for entry in [
+                { filter: LibraryFilter.playlists, text: @tr("Playlists") },
+                { filter: LibraryFilter.albums, text: @tr("Albums") },
+                { filter: LibraryFilter.artists, text: @tr("Artists") },
+            ]: Chip {
+                text: entry.text;
+                selected: Library.filter == entry.filter;
+                clicked => {
+                    // Tapping the selected one shows everything again.
+                    Library.set-filter(Library.filter == entry.filter ? LibraryFilter.all : entry.filter);
+                }
+            }
+        }
+
+        HorizontalLayout {
+            height: Theme.touch;
+            padding-left: Theme.gap-l;
+            padding-right: Theme.gap-xs;
+            Rectangle {
+                horizontal-stretch: 1;
+                Pressable {
+                    x: 0;
+                    width: sort.preferred-width;
+                    height: 100%;
+                    label: @tr("Sort: {}", root.sort-name(Library.sort));
+                    clicked => {
+                        Library.set-sort(Library.sort == LibrarySort.recent ? LibrarySort.name : Library.sort == LibrarySort.name ? LibrarySort.creator : LibrarySort.recent);
+                    }
+                    sort := HorizontalLayout {
+                        spacing: Theme.gap-s;
+                        VerticalLayout {
+                            alignment: center;
+                            Icon {
+                                source: Icons.arrow-up-down;
+                                size: 16px;
+                                colorize: Theme.text-dim;
+                            }
+                        }
+                        Text {
+                            text: root.sort-name(Library.sort);
+                            color: Theme.text-dim;
+                            font-size: Theme.caption;
+                            font-weight: Theme.bold;
+                            vertical-alignment: center;
+                        }
+                    }
+                }
+            }
+            IconButton {
+                icon: Library.grid ? Icons.list : Icons.layout-grid;
+                size: 20px;
+                tint: Theme.text-dim;
+                label: Library.grid ? @tr("Show as a list") : @tr("Show as a grid");
+                clicked => {
+                    Library.set-grid(!Library.grid);
+                }
+            }
+        }
+
+        Rectangle {
+            vertical-stretch: 1;
+            clip: true;
+
+            flick := Flickable {
+                content-height: max(self.height, root.top + root.rows * root.row-height + Theme.dock-height + Theme.gap-xl);
+                property <int> first: max(0, floor((-self.content-y - root.top) / root.row-height)) * root.per-row;
+                property <int> pool: (ceil(self.height / root.row-height) + 1) * root.per-row;
+
+                if Library.show-liked: LikedRow {
+                    y: 0;
+                }
+
+                for slot in flick.pool: Rectangle {
+                    property <int> index: flick.first + mod(slot - flick.first, flick.pool);
+                    property <Card> card: Library.cards[self.index];
+                    visible: self.index < Library.cards.length;
+                    x: Library.grid ? Theme.gap-l + mod(self.index, root.per-row) * (root.tile + Theme.gap-l) : 0px;
+                    y: root.top + floor(self.index / root.per-row) * root.row-height;
+                    width: Library.grid ? root.tile : root.width;
+                    height: root.row-height;
+                    if Library.grid: CardTile {
+                        y: 0;
+                        size: root.tile;
+                        card: parent.card;
+                        clicked => {
+                            Items.open(self.card.uri);
+                        }
+                        held => {
+                            Items.show-actions(self.card.uri);
+                        }
+                    }
+                    if !Library.grid: CardRow {
+                        card: parent.card;
+                        clicked => {
+                            Items.open(self.card.uri);
+                        }
+                        held => {
+                            Items.show-actions(self.card.uri);
+                        }
+                    }
+                }
+            }
+
+            if Library.busy.loading || Library.busy.problem != Problem.none: BusyArea {
+                busy: Library.busy;
+            }
+        }
+    }
+}

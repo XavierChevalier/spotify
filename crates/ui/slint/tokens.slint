@@ -1,0 +1,56 @@
+import "../assets/fonts/Manrope_500Medium.ttf";
+import "../assets/fonts/Manrope_700Bold.ttf";
+import "../assets/fonts/Manrope_800ExtraBold.ttf";
+
+// Design tokens. The only place where colors, sizes and durations are written. See docs/DESIGN.md.
+export global Theme {
+    out property <color> ink: #0F0D12;
+    out property <color> surface: #1A171F;
+    out property <color> surface-high: #262230;
+    out property <color> line: #FFFFFF14;
+    out property <color> text: #F6F1EA;
+    out property <color> text-dim: #A8A0B0;
+    out property <color> accent: #FF8A5B;
+    out property <color> on-accent: #1C0E08;
+    out property <color> danger: #FF5D6C;
+    out property <color> scrim: #08060ACC;
+    // Top of the tinted pages while the artwork is not there.
+    out property <color> tint: #3A2A3F;
+
+    out property <string> font: "Manrope";
+    out property <length> display: 28px;
+    out property <length> title: 20px;
+    out property <length> body: 15px;
+    out property <length> caption: 13px;
+    out property <int> medium: 500;
+    out property <int> bold: 700;
+    out property <int> heavy: 800;
+
+    out property <length> gap-xs: 4px;
+    out property <length> gap-s: 8px;
+    out property <length> gap-m: 12px;
+    out property <length> gap-l: 16px;
+    out property <length> gap-xl: 24px;
+    out property <length> gap-xxl: 32px;
+
+    out property <length> radius-art: 8px;
+    out property <length> radius-card: 14px;
+    out property <length> radius-sheet: 24px;
+
+    out property <length> touch: 48px;
+
+    out property <duration> press: 120ms;
+    out property <duration> state: 220ms;
+    out property <duration> screen: 340ms;
+
+    // Room taken by the system bars. Set once by the app window.
+    in-out property <length> inset-top;
+    in-out property <length> inset-bottom;
+    // Height covered by the floating pill and the mini player, for the end of scrolling lists.
+    in-out property <length> dock-height: 144px;
+}
+
+// Apart from `Theme` because Slint cannot expose easings to Rust.
+export global Motion {
+    out property <easing> curve: cubic-bezier(0.2, 0.8, 0.2, 1);
+}

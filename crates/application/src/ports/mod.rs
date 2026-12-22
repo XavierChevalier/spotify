@@ -21,8 +21,8 @@ pub use catalog::{
 };
 pub use library::{Cursor, History, Page, PlaylistEditor, RemoteLibrary, TimeRange};
 pub use platform::{
-    BrowserLauncher, Clock, Entropy, Job, JobRunner, MediaCommand, MediaSession, MediaSessionState,
-    PlayerAppLauncher,
+    ArtworkFiles, ArtworkSource, BrowserLauncher, Clock, Entropy, Job, JobRunner, MediaCommand,
+    MediaSession, MediaSessionState, PlayerAppLauncher,
 };
 pub use player::{
     AudioEngine, AudioQuality, AudioSettings, EngineEvent, EngineEventSink, PlayRequest,

@@ -1,4 +1,4 @@
-use std::{sync::Arc, time::Duration};
+use std::{path::PathBuf, sync::Arc, time::Duration};
 
 use sillon_domain::RepeatMode;
 
@@ -78,4 +78,17 @@ pub enum MediaCommand {
 pub trait MediaSession: Send + Sync {
     /// `None` ends the session and removes the notification.
     fn publish(&self, state: Option<&MediaSessionState>);
+}
+
+/// Artwork already on the device, for the parts of the system that read images from files.
+pub trait ArtworkFiles: Send + Sync {
+    /// `None` when it has not been downloaded yet.
+    fn path(&self, url: &str) -> Option<PathBuf>;
+}
+
+/// Encoded images (JPEG, PNG or WebP), from the device or from the network.
+pub trait ArtworkSource: Send + Sync {
+    /// Returns at once and calls `done` later from a worker thread, where decoding can happen.
+    /// `None` when the image could not be had.
+    fn request(&self, url: &str, done: Box<dyn FnOnce(Option<Vec<u8>>) + Send>);
 }

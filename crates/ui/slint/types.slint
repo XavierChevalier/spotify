@@ -1,0 +1,71 @@
+// Plain data drawn by the pages. Mirrors `sillon_presentation::view`; the binding lives in src/bind.
+
+export enum SubtitleKind {
+    none,
+    text,
+    album,
+    single,
+    compilation,
+    playlist,
+    artist,
+    track-count,
+}
+
+export struct Subtitle {
+    kind: SubtitleKind,
+    text: string,
+    year: int,
+    count: int,
+}
+
+export struct Card {
+    uri: string,
+    title: string,
+    subtitle: Subtitle,
+    art: string,
+    round: bool,
+}
+
+export enum RowState {
+    idle,
+    current,
+    unplayable,
+}
+
+export struct TrackRow {
+    uri: string,
+    title: string,
+    artists: string,
+    art: string,
+    number: int,
+    duration: string,
+    explicit: bool,
+    liked: bool,
+    state: RowState,
+}
+
+export struct QueueRow {
+    // Queue entry id, as text: Slint integers are 32 bits wide.
+    entry: string,
+    track: TrackRow,
+}
+
+// Why a region has nothing to show.
+export enum Problem {
+    none,
+    offline,
+    unauthorized,
+    premium-required,
+    rate-limited,
+    not-found,
+    forbidden,
+    unsupported,
+    no-device,
+    refused,
+    unknown,
+}
+
+export struct Busy {
+    loading: bool,
+    problem: Problem,
+}

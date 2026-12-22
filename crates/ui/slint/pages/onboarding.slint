@@ -1,0 +1,199 @@
+import { Theme } from "../tokens.slint";
+import { Icons } from "../icons.slint";
+import { Onboarding, OnboardingStep } from "../state.slint";
+import { Problem } from "../types.slint";
+import { Button, ButtonLook, Icon } from "../components/controls.slint";
+import { Words } from "../components/words.slint";
+
+component Step inherits Rectangle {
+    in property <int> number;
+    in property <string> text;
+    HorizontalLayout {
+        spacing: Theme.gap-m;
+        VerticalLayout {
+            alignment: start;
+            Rectangle {
+                width: 26px;
+                height: 26px;
+                border-radius: 13px;
+                background: Theme.surface-high;
+                Text {
+                    text: root.number;
+                    color: Theme.accent;
+                    font-size: Theme.caption;
+                    font-weight: Theme.bold;
+                }
+            }
+        }
+        Text {
+            horizontal-stretch: 1;
+            text: root.text;
+            color: Theme.text;
+            wrap: word-wrap;
+        }
+    }
+}
+
+export component OnboardingPage inherits Rectangle {
+    Flickable {
+        content-height: max(self.height, content.preferred-height);
+        content := VerticalLayout {
+            padding: Theme.gap-xl;
+            padding-top: Theme.inset-top + Theme.gap-xxl;
+            padding-bottom: Theme.inset-bottom + Theme.gap-xl;
+            spacing: Theme.gap-xl;
+            alignment: start;
+
+            HorizontalLayout {
+                alignment: start;
+                Image {
+                    source: Icons.mark;
+                    width: 72px;
+                    height: 72px;
+                }
+            }
+
+            if Onboarding.step == OnboardingStep.client-id: VerticalLayout {
+                spacing: Theme.gap-l;
+                Text {
+                    text: @tr("Your music, nothing else.");
+                    color: Theme.text;
+                    font-size: 32px;
+                    font-weight: Theme.heavy;
+                    wrap: word-wrap;
+                }
+                Text {
+                    text: @tr("Sillon connects to your Spotify Premium account. The service asks each user of an independent app for a personal key. It is free and takes two minutes.");
+                    color: Theme.text-dim;
+                    wrap: word-wrap;
+                }
+                Step {
+                    number: 1;
+                    text: @tr("Open the developer site and create an app, with the name of your choice.");
+                }
+                Step {
+                    number: 2;
+                    text: @tr("As redirect address, enter sillon://callback and tick “Web API”.");
+                }
+                Step {
+                    number: 3;
+                    text: @tr("Copy its client ID here. The secret is not needed: never share it.");
+                }
+                Button {
+                    look: ButtonLook.quiet;
+                    icon: Icons.external-link;
+                    text: @tr("Open the developer site");
+                    clicked => {
+                        Onboarding.open-dashboard();
+                    }
+                }
+                Rectangle {
+                    height: 60px;
+                    border-radius: Theme.radius-card;
+                    background: Theme.surface-high;
+                    border-width: input.has-focus ? 1.5px : 0px;
+                    border-color: Theme.accent;
+                    Text {
+                        x: Theme.gap-l;
+                        width: parent.width - 2 * Theme.gap-l;
+                        visible: input.text == "";
+                        text: @tr("Client ID (32 characters)");
+                        color: Theme.text-dim;
+                        overflow: elide;
+                    }
+                    input := TextInput {
+                        x: Theme.gap-l;
+                        width: parent.width - 2 * Theme.gap-l;
+                        height: 100%;
+                        text: Onboarding.client-id;
+                        single-line: true;
+                        color: Theme.text;
+                        font-size: Theme.caption;
+                        vertical-alignment: center;
+                        selection-background-color: Theme.accent;
+                        selection-foreground-color: Theme.on-accent;
+                        accessible-role: text-input;
+                        accessible-label: @tr("Client ID (32 characters)");
+                        edited => {
+                            Onboarding.client-id-changed(self.text);
+                        }
+                    }
+                }
+                if Onboarding.problem != Problem.none: Text {
+                    text: Words.problem(Onboarding.problem);
+                    color: Theme.danger;
+                    wrap: word-wrap;
+                }
+                Button {
+                    text: @tr("Sign in");
+                    enabled: Onboarding.client-id-valid;
+                    clicked => {
+                        Onboarding.sign-in();
+                    }
+                }
+            }
+
+            if Onboarding.step == OnboardingStep.authorizing: VerticalLayout {
+                spacing: Theme.gap-l;
+                Text {
+                    text: @tr("Waiting for your browser");
+                    color: Theme.text;
+                    font-size: 32px;
+                    font-weight: Theme.heavy;
+                    wrap: word-wrap;
+                }
+                Text {
+                    text: @tr("Accept the request on the page that just opened, then come back here. Sillon never sees your password.");
+                    color: Theme.text-dim;
+                    wrap: word-wrap;
+                }
+                Button {
+                    look: ButtonLook.quiet;
+                    text: @tr("Cancel");
+                    clicked => {
+                        Onboarding.cancel();
+                    }
+                }
+            }
+
+            if Onboarding.step == OnboardingStep.playback: VerticalLayout {
+                spacing: Theme.gap-l;
+                Text {
+                    text: @tr("Where should the music play?");
+                    color: Theme.text;
+                    font-size: 32px;
+                    font-weight: Theme.heavy;
+                    wrap: word-wrap;
+                }
+                Text {
+                    text: @tr("In another player: Sillon drives the official app or a speaker, through the official interface.");
+                    color: Theme.text;
+                    wrap: word-wrap;
+                }
+                Text {
+                    text: @tr("Inside Sillon: no other app is needed. This uses an unofficial library that the terms of the service do not allow. Spotify could restrict your account, and refuses it to some accounts already.");
+                    color: Theme.text;
+                    wrap: word-wrap;
+                }
+                if Onboarding.problem != Problem.none: Text {
+                    text: Words.problem(Onboarding.problem);
+                    color: Theme.danger;
+                    wrap: word-wrap;
+                }
+                Button {
+                    text: @tr("Use another player");
+                    clicked => {
+                        Onboarding.skip-in-app();
+                    }
+                }
+                Button {
+                    look: ButtonLook.quiet;
+                    text: @tr("Play inside Sillon");
+                    clicked => {
+                        Onboarding.enable-in-app();
+                    }
+                }
+            }
+        }
+    }
+}

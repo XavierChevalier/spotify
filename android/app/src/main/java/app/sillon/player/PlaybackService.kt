@@ -1,0 +1,298 @@
+package app.sillon.player
+
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.app.Service
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.content.pm.ServiceInfo
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.graphics.drawable.Icon
+import android.media.AudioAttributes
+import android.media.AudioFocusRequest
+import android.media.AudioManager
+import android.media.MediaMetadata
+import android.media.session.MediaSession
+import android.media.session.PlaybackState
+import android.os.Build
+import android.os.Bundle
+import android.os.IBinder
+import android.os.PowerManager
+
+data class NowPlaying(
+    val title: String,
+    val artist: String,
+    val album: String,
+    val artworkPath: String?,
+    val durationMs: Long,
+    val positionMs: Long,
+    val playing: Boolean,
+    val liked: Boolean,
+)
+
+/**
+ * Keeps the process alive while Sillon plays in the app, and shows the player to the system:
+ * notification, lock screen, headset, car. It decides nothing: commands go to Rust, which answers
+ * with a new [NowPlaying].
+ */
+class PlaybackService : Service() {
+    private lateinit var session: MediaSession
+    private lateinit var audio: AudioManager
+    private lateinit var focus: AudioFocusRequest
+    private lateinit var wakeLock: PowerManager.WakeLock
+    private var hasFocus = false
+    private var watchingNoise = false
+    private var artworkPath: String? = null
+    private var artwork: Bitmap? = null
+
+    private val noisy =
+        object : BroadcastReceiver() {
+            override fun onReceive(context: Context, intent: Intent) = Command.BECOMING_NOISY.send()
+        }
+
+    override fun onBind(intent: Intent?): IBinder? = null
+
+    override fun onCreate() {
+        super.onCreate()
+        audio = getSystemService(AudioManager::class.java)
+        focus =
+            AudioFocusRequest
+                .Builder(AudioManager.AUDIOFOCUS_GAIN)
+                .setAudioAttributes(
+                    AudioAttributes
+                        .Builder()
+                        .setUsage(AudioAttributes.USAGE_MEDIA)
+                        .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
+                        .build(),
+                ).setOnAudioFocusChangeListener(::onFocusChange)
+                .build()
+        wakeLock =
+            getSystemService(PowerManager::class.java)
+                .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "sillon:playback")
+                .apply { setReferenceCounted(false) }
+        session =
+            MediaSession(this, "Sillon").apply {
+                setCallback(SessionCallback)
+                isActive = true
+            }
+        getSystemService(NotificationManager::class.java).createNotificationChannel(
+            NotificationChannel(
+                CHANNEL,
+                getString(R.string.playback_channel),
+                NotificationManager.IMPORTANCE_LOW,
+            ).apply { setShowBadge(false) },
+        )
+        running = this
+    }
+
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        intent?.getIntExtra(EXTRA_COMMAND, NO_COMMAND)?.let { code ->
+            Command.entries.firstOrNull { it.code == code }?.send()
+        }
+        pending?.let(::show)
+        // Without the Rust side there is nothing to resume: never restart alone.
+        return START_NOT_STICKY
+    }
+
+    /** The app was swiped away: keep playing, or leave when paused. */
+    override fun onTaskRemoved(rootIntent: Intent?) {
+        if (pending?.playing != true) stopSelf()
+    }
+
+    override fun onDestroy() {
+        running = null
+        setPlaying(false)
+        audio.abandonAudioFocusRequest(focus)
+        session.release()
+        super.onDestroy()
+    }
+
+    private fun show(state: NowPlaying) {
+        if (state.artworkPath != artworkPath) {
+            artworkPath = state.artworkPath
+            artwork = state.artworkPath?.let(BitmapFactory::decodeFile)
+        }
+        session.setMetadata(
+            MediaMetadata
+                .Builder()
+                .putString(MediaMetadata.METADATA_KEY_TITLE, state.title)
+                .putString(MediaMetadata.METADATA_KEY_ARTIST, state.artist)
+                .putString(MediaMetadata.METADATA_KEY_ALBUM, state.album)
+                .putLong(MediaMetadata.METADATA_KEY_DURATION, state.durationMs)
+                .putBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART, artwork)
+                .build(),
+        )
+        session.setPlaybackState(
+            PlaybackState
+                .Builder()
+                .setActions(ACTIONS)
+                .addCustomAction(LIKE, getString(likeLabel(state)), likeIcon(state))
+                .setState(
+                    if (state.playing) PlaybackState.STATE_PLAYING else PlaybackState.STATE_PAUSED,
+                    state.positionMs,
+                    if (state.playing) 1f else 0f,
+                ).build(),
+        )
+        val notification = notification(state)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            startForeground(NOTIFICATION, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK)
+        } else {
+            startForeground(NOTIFICATION, notification)
+        }
+        setPlaying(state.playing)
+        // Paused: the notification stays but can be dismissed, and the process can be reclaimed.
+        if (!state.playing) stopForeground(STOP_FOREGROUND_DETACH)
+    }
+
+    private fun setPlaying(playing: Boolean) {
+        if (playing) {
+            if (!hasFocus) {
+                hasFocus = audio.requestAudioFocus(focus) == AudioManager.AUDIOFOCUS_REQUEST_GRANTED
+                if (!hasFocus) Command.FOCUS_LOST.send()
+            }
+            // Bounded, and renewed at each track: a bug can never hold the processor awake forever.
+            wakeLock.acquire(WAKE_LIMIT_MS)
+        } else if (wakeLock.isHeld) {
+            wakeLock.release()
+        }
+        if (playing != watchingNoise) {
+            watchingNoise = playing
+            if (playing) {
+                registerReceiver(noisy, IntentFilter(AudioManager.ACTION_AUDIO_BECOMING_NOISY))
+            } else {
+                unregisterReceiver(noisy)
+            }
+        }
+    }
+
+    private fun onFocusChange(change: Int) {
+        when (change) {
+            AudioManager.AUDIOFOCUS_GAIN -> {
+                hasFocus = true
+                Command.FOCUS_GAINED.send()
+            }
+            AudioManager.AUDIOFOCUS_LOSS -> {
+                hasFocus = false
+                Command.FOCUS_LOST.send()
+            }
+            AudioManager.AUDIOFOCUS_LOSS_TRANSIENT -> Command.FOCUS_LOST_TRANSIENT.send()
+            // AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK: the system lowers the volume by itself.
+        }
+    }
+
+    private fun notification(state: NowPlaying): Notification {
+        val playPause =
+            if (state.playing) {
+                action(R.drawable.ic_pause, R.string.action_pause, Command.PAUSE)
+            } else {
+                action(R.drawable.ic_play, R.string.action_play, Command.PLAY)
+            }
+        return Notification
+            .Builder(this, CHANNEL)
+            .setSmallIcon(R.drawable.ic_mark)
+            .setContentTitle(state.title)
+            .setContentText(state.artist)
+            .setLargeIcon(artwork)
+            .setColor(getColor(R.color.ink))
+            .setVisibility(Notification.VISIBILITY_PUBLIC)
+            .setOngoing(state.playing)
+            .setShowWhen(false)
+            .setContentIntent(openApp())
+            .setDeleteIntent(command(Command.STOP))
+            .addAction(action(likeIcon(state), likeLabel(state), Command.TOGGLE_LIKE))
+            .addAction(action(R.drawable.ic_previous, R.string.action_previous, Command.PREVIOUS))
+            .addAction(playPause)
+            .addAction(action(R.drawable.ic_next, R.string.action_next, Command.NEXT))
+            .setStyle(
+                Notification
+                    .MediaStyle()
+                    .setMediaSession(session.sessionToken)
+                    .setShowActionsInCompactView(1, 2, 3),
+            ).build()
+    }
+
+    private fun likeIcon(state: NowPlaying) = if (state.liked) R.drawable.ic_liked else R.drawable.ic_like
+
+    private fun likeLabel(state: NowPlaying) = if (state.liked) R.string.action_unlike else R.string.action_like
+
+    private fun action(icon: Int, label: Int, command: Command): Notification.Action =
+        Notification.Action
+            .Builder(Icon.createWithResource(this, icon), getString(label), command(command))
+            .build()
+
+    private fun command(command: Command): PendingIntent =
+        PendingIntent.getService(
+            this,
+            command.code,
+            Intent(this, PlaybackService::class.java).putExtra(EXTRA_COMMAND, command.code),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+        )
+
+    private fun openApp(): PendingIntent =
+        PendingIntent.getActivity(
+            this,
+            0,
+            Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),
+            PendingIntent.FLAG_IMMUTABLE,
+        )
+
+    private object SessionCallback : MediaSession.Callback() {
+        override fun onPlay() = Command.PLAY.send()
+
+        override fun onPause() = Command.PAUSE.send()
+
+        override fun onSkipToNext() = Command.NEXT.send()
+
+        override fun onSkipToPrevious() = Command.PREVIOUS.send()
+
+        override fun onStop() = Command.STOP.send()
+
+        override fun onSeekTo(pos: Long) = Command.SEEK_TO.send(pos)
+
+        override fun onCustomAction(action: String, extras: Bundle?) {
+            if (action == LIKE) Command.TOGGLE_LIKE.send()
+        }
+    }
+
+    companion object {
+        private const val CHANNEL = "playback"
+        private const val NOTIFICATION = 1
+        private const val EXTRA_COMMAND = "command"
+        private const val NO_COMMAND = -1
+        private const val LIKE = "like"
+        private const val WAKE_LIMIT_MS = 30 * 60 * 1000L
+        private const val ACTIONS =
+            PlaybackState.ACTION_PLAY or
+                PlaybackState.ACTION_PAUSE or
+                PlaybackState.ACTION_PLAY_PAUSE or
+                PlaybackState.ACTION_SKIP_TO_NEXT or
+                PlaybackState.ACTION_SKIP_TO_PREVIOUS or
+                PlaybackState.ACTION_STOP or
+                PlaybackState.ACTION_SEEK_TO
+
+        // Main thread only, like every call to this service.
+        private var running: PlaybackService? = null
+        private var pending: NowPlaying? = null
+
+        fun publish(context: Context, state: NowPlaying) {
+            pending = state
+            val service = running
+            when {
+                service != null -> service.show(state)
+                // Paused before anything was shown: no notification out of nowhere.
+                state.playing ->
+                    context.startForegroundService(Intent(context, PlaybackService::class.java))
+            }
+        }
+
+        fun end(context: Context) {
+            pending = null
+            context.stopService(Intent(context, PlaybackService::class.java))
+        }
+    }
+}

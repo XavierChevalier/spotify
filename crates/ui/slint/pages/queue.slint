@@ -1,0 +1,201 @@
+import { Motion, Theme } from "../tokens.slint";
+import { Icons } from "../icons.slint";
+import { Queue, Shell } from "../state.slint";
+import { QueueRow } from "../types.slint";
+import { Icon, IconButton } from "../components/controls.slint";
+import { Heading } from "../components/layout.slint";
+import { TrackRowItem } from "../components/media.slint";
+
+// What plays next. Rows are dragged by their handle; the others make room while one is lifted.
+export component QueuePage inherits Rectangle {
+    private property <length> row-height: 64px;
+    private property <length> heading-height: 52px;
+    private property <bool> has-manual: Queue.manual-count > 0;
+    private property <length> upcoming-top: Queue.has-current ? root.heading-height + root.row-height : 0px;
+
+    // -1: nothing is lifted.
+    private property <int> lifted: -1;
+    private property <length> lift-offset;
+    private property <int> target: root.lifted < 0 ? -1 : clamp(root.lifted + round(root.lift-offset / root.row-height), 0, Queue.upcoming.length - 1);
+
+    pure function top-of(index: int) -> length {
+        return root.upcoming-top + root.heading-height + index * root.row-height + (root.has-manual && index >= Queue.manual-count ? root.heading-height : 0px);
+    }
+
+    // How far a row steps aside for the lifted one.
+    pure function shift-of(index: int) -> length {
+        if root.lifted < 0 || index == root.lifted {
+            return 0px;
+        }
+        if index > root.lifted && index <= root.target {
+            return -root.row-height;
+        }
+        if index < root.lifted && index >= root.target {
+            return root.row-height;
+        }
+        return 0px;
+    }
+
+    Rectangle {
+        background: Theme.ink;
+    }
+
+    VerticalLayout {
+        padding-top: Theme.inset-top + Theme.gap-xs;
+
+        HorizontalLayout {
+            padding-left: Theme.gap-xs;
+            padding-right: Theme.gap-xs;
+            IconButton {
+                icon: Icons.chevron-down;
+                label: @tr("Close the queue");
+                clicked => {
+                    Shell.set-queue-open(false);
+                }
+            }
+            Text {
+                horizontal-stretch: 1;
+                text: @tr("Queue");
+                color: Theme.text;
+                font-size: 17px;
+                font-weight: Theme.bold;
+                vertical-alignment: center;
+                horizontal-alignment: center;
+            }
+            IconButton {
+                icon: Icons.trash-2;
+                size: 20px;
+                tint: Theme.text-dim;
+                enabled: root.has-manual && Queue.editable;
+                label: @tr("Remove what you added");
+                clicked => {
+                    Queue.clear();
+                }
+            }
+        }
+
+        Rectangle {
+            vertical-stretch: 1;
+            clip: true;
+
+            Flickable {
+                interactive: root.lifted < 0;
+                content-height: root.top-of(Queue.upcoming.length) + Theme.inset-bottom + Theme.gap-xl;
+
+                if Queue.has-current: Rectangle {
+                    y: 0;
+                    height: root.upcoming-top;
+                    Heading {
+                        x: Theme.gap-l;
+                        y: 0;
+                        height: root.heading-height;
+                        vertical-alignment: center;
+                        text: @tr("Playing now");
+                    }
+                    TrackRowItem {
+                        y: root.heading-height;
+                        track: Queue.current;
+                        show-more: false;
+                    }
+                }
+
+                if Queue.upcoming.length > 0: Heading {
+                    x: Theme.gap-l;
+                    y: root.upcoming-top;
+                    width: parent.width - 2 * Theme.gap-l;
+                    height: root.heading-height;
+                    vertical-alignment: center;
+                    text: root.has-manual ? @tr("Added by you") : @tr("Next from {}", Queue.context-title);
+                }
+                if root.has-manual && Queue.upcoming.length > Queue.manual-count: Heading {
+                    x: Theme.gap-l;
+                    y: root.top-of(Queue.manual-count) - root.heading-height;
+                    width: parent.width - 2 * Theme.gap-l;
+                    height: root.heading-height;
+                    vertical-alignment: center;
+                    text: @tr("Next from {}", Queue.context-title);
+                }
+
+                for entry[i] in Queue.upcoming: Rectangle {
+                    property <length> shift: root.shift-of(i);
+                    // Only while something is lifted: when it lands, the new order is already right.
+                    animate shift {
+                        duration: root.lifted < 0 ? 0ms : Theme.state;
+                        easing: Motion.curve;
+                    }
+                    y: root.top-of(i) + self.shift + (root.lifted == i ? root.lift-offset : 0px);
+                    z: root.lifted == i ? 1 : 0;
+                    height: root.row-height;
+                    background: root.lifted == i ? Theme.surface-high : transparent;
+                    border-radius: Theme.radius-card;
+
+                    TrackRowItem {
+                        x: 0;
+                        width: parent.width - (Queue.editable ? 88px : 0px);
+                        track: entry.track;
+                        show-more: false;
+                        play => {
+                            Queue.jump(entry.entry);
+                        }
+                    }
+                    if Queue.editable: IconButton {
+                        x: parent.width - 96px;
+                        y: 8px;
+                        icon: Icons.x;
+                        size: 18px;
+                        tint: Theme.text-dim;
+                        label: @tr("Remove {}", entry.track.title);
+                        clicked => {
+                            Queue.remove(entry.entry);
+                        }
+                    }
+                    if Queue.editable: Rectangle {
+                        x: parent.width - 48px;
+                        width: 48px;
+                        accessible-role: slider;
+                        accessible-label: @tr("Move {}", entry.track.title);
+                        accessible-value: i + 1;
+                        accessible-action-increment => {
+                            Queue.move(entry.entry, min(i + 1, Queue.upcoming.length - 1));
+                        }
+                        accessible-action-decrement => {
+                            Queue.move(entry.entry, max(i - 1, 0));
+                        }
+                        Icon {
+                            source: Icons.grip-vertical;
+                            size: 20px;
+                            colorize: Theme.text-dim;
+                        }
+                        TouchArea {
+                            property <length> start;
+                            pointer-event(event) => {
+                                if event.kind == PointerEventKind.down {
+                                    self.start = self.absolute-position.y + self.mouse-y;
+                                    root.lift-offset = 0px;
+                                    root.lifted = i;
+                                } else if event.kind == PointerEventKind.up {
+                                    if root.target != i {
+                                        Queue.move(entry.entry, root.target);
+                                    }
+                                    root.lifted = -1;
+                                    root.lift-offset = 0px;
+                                } else if event.kind == PointerEventKind.cancel {
+                                    root.lifted = -1;
+                                    root.lift-offset = 0px;
+                                }
+                            }
+                            moved => {
+                                root.lift-offset = self.absolute-position.y + self.mouse-y - self.start;
+                            }
+                        }
+                    }
+                }
+            }
+
+            if Queue.upcoming.length == 0: Text {
+                text: @tr("Nothing comes next.");
+                color: Theme.text-dim;
+            }
+        }
+    }
+}

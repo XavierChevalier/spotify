@@ -1,0 +1,191 @@
+import { Motion, Theme } from "tokens.slint";
+import { Icons } from "icons.slint";
+import {
+    Artist, Collection, Home, Items, Library, Lyrics, Notice, Onboarding, Page, Player, Queue, Search, Settings, Sheet, Shell, Tab
+} from "state.slint";
+import { Covers } from "components/media.slint";
+import { Dock } from "components/dock.slint";
+import { SheetHost } from "components/sheet.slint";
+import { Toast } from "components/toast.slint";
+import { ArtistPage } from "pages/artist.slint";
+import { CollectionPage } from "pages/collection.slint";
+import { HomePage } from "pages/home.slint";
+import { LibraryPage } from "pages/library.slint";
+import { LyricsPage } from "pages/lyrics.slint";
+import { OnboardingPage } from "pages/onboarding.slint";
+import { PlayerPage } from "pages/player.slint";
+import { QueuePage } from "pages/queue.slint";
+import { SearchPage } from "pages/search.slint";
+import { EqualizerPage, SettingsPage } from "pages/settings.slint";
+
+export {
+    Artist, Collection, Covers, Home, Items, Library, Lyrics, Notice, Onboarding, Player, Queue, Search, Settings, Sheet, Shell, Theme
+}
+
+// A page over a tab: slides in from the side when it is created.
+component Pushed inherits Rectangle {
+    private property <float> entrance: 0;
+    init => {
+        root.entrance = 1;
+    }
+    animate entrance {
+        duration: Theme.screen;
+        easing: Motion.curve;
+    }
+    Rectangle {
+        x: (1 - root.entrance) * root.width * 0.24;
+        width: root.width;
+        opacity: root.entrance;
+        background: Theme.ink;
+        // Nothing underneath receives taps.
+        TouchArea { }
+        @children
+    }
+}
+
+// Covers the whole window from the bottom, like the queue and the lyrics.
+component Rising inherits Rectangle {
+    in property <bool> open;
+    out property <float> presence: root.open ? 1 : 0;
+    animate presence {
+        duration: Theme.screen;
+        easing: Motion.curve;
+    }
+    visible: root.presence > 0;
+    Rectangle {
+        y: root.height * (1 - root.presence);
+        height: root.height;
+        TouchArea { }
+        @children
+    }
+}
+
+export component AppWindow inherits Window {
+    title: "Sillon";
+    icon: Icons.mark;
+    background: Theme.ink;
+    default-font-family: Theme.font;
+    default-font-size: Theme.body;
+    default-font-weight: Theme.medium;
+    preferred-width: 390px;
+    preferred-height: 844px;
+
+    // Follows the finger while dragging, else settles on the state of the shell.
+    // 0: only the mini player shows. 1: the player covers the screen.
+    private property <float> settled: Shell.player-open ? 1 : 0;
+    private property <float> drag;
+    private property <bool> dragging;
+    private property <float> openness: clamp(root.settled + root.drag, 0, 1);
+    animate settled {
+        duration: root.dragging ? 0ms : Theme.screen;
+        easing: Motion.curve;
+    }
+    animate drag {
+        duration: root.dragging ? 0ms : Theme.screen;
+        easing: Motion.curve;
+    }
+
+    init => {
+        Theme.inset-top = root.safe-area-insets.top;
+        Theme.inset-bottom = root.safe-area-insets.bottom;
+    }
+
+    function release(opened: bool, far-enough: bool) {
+        root.dragging = false;
+        if far-enough {
+            Shell.set-player-open(opened);
+        }
+        root.drag = 0;
+    }
+
+    Rectangle {
+        // The page steps back while the player comes over it.
+        opacity: 1 - root.openness * 0.6;
+        visible: root.openness < 1;
+
+        // First pages stay alive: coming back finds the same scroll position.
+        HomePage {
+            visible: Shell.tab == Tab.listen;
+        }
+        SearchPage {
+            visible: Shell.tab == Tab.search;
+        }
+        LibraryPage {
+            visible: Shell.tab == Tab.library;
+        }
+
+        if Shell.page == Page.collection: Pushed {
+            CollectionPage { }
+        }
+        if Shell.page == Page.artist: Pushed {
+            ArtistPage { }
+        }
+        if Shell.page == Page.settings: Pushed {
+            SettingsPage { }
+        }
+        if Shell.page == Page.equalizer: Pushed {
+            EqualizerPage { }
+        }
+
+        Rectangle {
+            y: parent.height - self.height;
+            height: Theme.dock-height + 40px;
+            background: @linear-gradient(180deg, transparent 0%, Theme.ink 85%);
+        }
+
+        dock := Dock {
+            x: Theme.gap-m;
+            y: parent.height - self.height - max(Theme.inset-bottom, Theme.gap-m);
+            width: parent.width - 2 * Theme.gap-m;
+            drag-started => {
+                root.dragging = true;
+            }
+            dragged(distance) => {
+                root.drag = max(0, distance / root.height);
+            }
+            drag-ended(distance) => {
+                // A tap opens too.
+                root.release(true, distance > root.height * 0.12 || abs(distance / 1px) < 8);
+            }
+        }
+    }
+
+    if root.openness > 0: PlayerPage {
+        y: root.height * (1 - root.openness);
+        width: root.width;
+        height: root.height;
+        drag-started => {
+            root.dragging = true;
+        }
+        dragged(distance) => {
+            root.drag = min(0, -distance / root.height);
+        }
+        drag-ended(distance) => {
+            root.release(false, distance > root.height * 0.16);
+        }
+    }
+
+    Rising {
+        open: Shell.queue-open;
+        QueuePage { }
+    }
+
+    Rising {
+        open: Shell.lyrics-open;
+        LyricsPage { }
+    }
+
+    if !Shell.signed-in: Rectangle {
+        background: Theme.ink;
+        TouchArea { }
+        OnboardingPage { }
+    }
+
+    Toast {
+        x: Theme.gap-l;
+        y: root.height - self.height - (Shell.player-open || !Shell.signed-in ? Theme.inset-bottom + Theme.gap-xl : Theme.dock-height + Theme.gap-m);
+        width: root.width - 2 * Theme.gap-l;
+    }
+
+    SheetHost { }
+}

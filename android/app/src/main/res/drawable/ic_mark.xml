@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Same drawing as crates/ui/assets/mark.svg, inside the safe zone of adaptive icons. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="192"
+    android:viewportHeight="192">
+    <group
+        android:translateX="48"
+        android:translateY="48">
+        <path
+            android:pathData="M76.3,76.3A40,40 0 1 1 88,48"
+            android:strokeColor="#FF8A5B"
+            android:strokeWidth="8"
+            android:strokeLineCap="round" />
+        <path
+            android:pathData="M64.3,67.4A26,26 0 1 1 73.6,44"
+            android:strokeColor="#FF8A5B"
+            android:strokeWidth="8"
+            android:strokeLineCap="round" />
+        <path
+            android:pathData="M54.9,57.8A12,12 0 1 1 58.3,41.8"
+            android:strokeColor="#FF8A5B"
+            android:strokeWidth="8"
+            android:strokeLineCap="round" />
+        <path
+            android:fillColor="#F6F1EA"
+            android:pathData="M74.5,62a5.5,5.5 0 1 0 11,0a5.5,5.5 0 1 0 -11,0z" />
+    </group>
+</vector>

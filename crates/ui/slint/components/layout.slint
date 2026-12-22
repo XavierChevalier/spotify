@@ -1,0 +1,256 @@
+import { Theme } from "../tokens.slint";
+import { Icons } from "../icons.slint";
+import { Busy, Problem, TrackRow } from "../types.slint";
+import { Items } from "../state.slint";
+import { Button, ButtonLook, Icon, IconButton } from "controls.slint";
+import { TrackRowItem } from "media.slint";
+import { Words } from "words.slint";
+
+export component Heading inherits Text {
+    color: Theme.text;
+    font-size: Theme.title;
+    font-weight: Theme.bold;
+    overflow: elide;
+}
+
+// A heading aligned with the content of the page.
+export component SectionHeading inherits Rectangle {
+    in property <string> text;
+    HorizontalLayout {
+        padding-left: Theme.gap-l;
+        padding-right: Theme.gap-l;
+        Heading {
+            text: root.text;
+        }
+    }
+}
+
+// What a region shows while it has no content: still placeholders, or the reason and a way out.
+export component BusyArea inherits Rectangle {
+    in property <Busy> busy;
+    in property <int> rows: 6;
+
+    if root.busy.loading: VerticalLayout {
+        alignment: start;
+        accessible-role: groupbox;
+        accessible-label: @tr("Loading");
+        for i in root.rows: Rectangle {
+            height: 64px;
+            opacity: 1 - i / root.rows;
+            Rectangle {
+                x: Theme.gap-l;
+                width: 48px;
+                height: 48px;
+                border-radius: Theme.radius-art;
+                background: Theme.surface;
+            }
+            Rectangle {
+                x: 76px;
+                y: 16px;
+                width: root.width * (0.3 + mod(i * 7, 4) * 0.08);
+                height: 13px;
+                border-radius: 6px;
+                background: Theme.surface;
+            }
+            Rectangle {
+                x: 76px;
+                y: 37px;
+                width: root.width * (0.2 + mod(i * 5, 3) * 0.08);
+                height: 11px;
+                border-radius: 5px;
+                background: Theme.surface;
+            }
+        }
+    }
+
+    if !root.busy.loading && root.busy.problem != Problem.none: VerticalLayout {
+        alignment: center;
+        padding: Theme.gap-xxl;
+        spacing: Theme.gap-l;
+        HorizontalLayout {
+            alignment: center;
+            Icon {
+                source: root.busy.problem == Problem.offline ? Icons.cloud-off : Icons.circle-alert;
+                size: 36px;
+                colorize: Theme.text-dim;
+            }
+        }
+        Text {
+            text: Words.problem(root.busy.problem);
+            color: Theme.text;
+            font-size: Theme.body;
+            horizontal-alignment: center;
+            wrap: word-wrap;
+        }
+        HorizontalLayout {
+            alignment: center;
+            Button {
+                look: ButtonLook.quiet;
+                text: @tr("Try again");
+                clicked => {
+                    Items.refresh();
+                }
+            }
+        }
+    }
+}
+
+// Bar of a page opened on top of a tab. The title appears once the header has scrolled away.
+export component PageBar inherits Rectangle {
+    in property <string> title;
+    in property <float> solid;
+    callback back();
+
+    height: Theme.inset-top + 56px;
+
+    Rectangle {
+        background: Theme.ink;
+        opacity: root.solid;
+    }
+    HorizontalLayout {
+        padding-top: Theme.inset-top + Theme.gap-xs;
+        padding-left: Theme.gap-xs;
+        padding-right: Theme.gap-xs;
+        IconButton {
+            icon: Icons.chevron-left;
+            label: @tr("Back");
+            clicked => {
+                root.back();
+            }
+        }
+        Text {
+            horizontal-stretch: 1;
+            height: Theme.touch;
+            text: root.title;
+            opacity: root.solid;
+            color: Theme.text;
+            font-size: 17px;
+            font-weight: Theme.bold;
+            vertical-alignment: center;
+            overflow: elide;
+        }
+        @children
+    }
+}
+
+// A list of tracks under a header, able to hold a whole library: only the visible rows exist.
+// Rows are recycled, so scrolling by one line updates one row.
+export component TrackList inherits Rectangle {
+    in property <[TrackRow]> tracks;
+    in property <length> header-height;
+    in property <bool> show-numbers;
+    out property <length> scrolled: -flick.content-y;
+
+    private property <length> row-height: 64px;
+    private property <int> pool: ceil(root.height / root.row-height) + 2;
+    private property <int> first: max(0, floor((root.scrolled - root.header-height) / root.row-height));
+    private property <bool> near-end: root.tracks.length > 0 && root.first + 2 * root.pool > root.tracks.length;
+
+    changed near-end => {
+        if root.near-end {
+            Items.load-more();
+        }
+    }
+
+    flick := Flickable {
+        content-height: max(root.height, root.header-height + root.tracks.length * root.row-height + Theme.dock-height + Theme.gap-xl);
+
+        Rectangle {
+            y: 0;
+            height: root.header-height;
+            @children
+        }
+
+        for slot in root.pool: TrackRowItem {
+            property <int> index: root.first + mod(slot - root.first, root.pool);
+            visible: self.index < root.tracks.length;
+            y: root.header-height + self.index * root.row-height;
+            track: root.tracks[self.index];
+            show-number: root.show-numbers;
+            play => {
+                Items.play-row(self.index);
+            }
+            more => {
+                Items.show-actions(self.track.uri);
+            }
+        }
+    }
+}
+
+export component SearchField inherits Rectangle {
+    in-out property <string> text <=> input.text;
+    in property <string> placeholder;
+    out property <bool> editing: input.has-focus;
+    callback edited(string);
+    callback accepted();
+
+    height: Theme.touch;
+    forward-focus: input;
+
+    Rectangle {
+        border-radius: self.height / 2;
+        background: Theme.surface-high;
+        border-width: input.has-focus ? 1.5px : 0px;
+        border-color: Theme.accent;
+    }
+    HorizontalLayout {
+        padding-left: Theme.gap-l;
+        spacing: Theme.gap-m;
+        VerticalLayout {
+            alignment: center;
+            Icon {
+                source: Icons.search;
+                size: 20px;
+                colorize: Theme.text-dim;
+            }
+        }
+        Rectangle {
+            horizontal-stretch: 1;
+            clip: true;
+            Text {
+                x: 0;
+                width: 100%;
+                height: 100%;
+                visible: input.text == "" && input.preedit-text == "";
+                text: root.placeholder;
+                color: Theme.text-dim;
+                font-size: Theme.body;
+                vertical-alignment: center;
+                overflow: elide;
+            }
+            input := TextInput {
+                width: 100%;
+                height: 100%;
+                single-line: true;
+                color: Theme.text;
+                selection-background-color: Theme.accent;
+                selection-foreground-color: Theme.on-accent;
+                font-size: Theme.body;
+                vertical-alignment: center;
+                accessible-role: text-input;
+                accessible-label: root.placeholder;
+                accessible-placeholder-text: root.placeholder;
+                edited => {
+                    root.edited(self.text);
+                }
+                accepted => {
+                    self.clear-focus();
+                    root.accepted();
+                }
+            }
+        }
+        if input.text != "": IconButton {
+            icon: Icons.x;
+            size: 18px;
+            tint: Theme.text-dim;
+            label: @tr("Clear");
+            clicked => {
+                input.text = "";
+                root.edited("");
+            }
+        }
+        if input.text == "": Rectangle {
+            width: Theme.gap-m;
+        }
+    }
+}

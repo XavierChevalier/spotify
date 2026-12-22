@@ -1,0 +1,192 @@
+import { Theme } from "../tokens.slint";
+import { Icons } from "../icons.slint";
+import { Collection, CollectionKind, Items, Player, PlayState, Shell } from "../state.slint";
+import { Problem } from "../types.slint";
+import { Icon, IconButton, Pressable } from "../components/controls.slint";
+import { BusyArea, PageBar, TrackList } from "../components/layout.slint";
+import { Cover, Covers } from "../components/media.slint";
+import { Words } from "../components/words.slint";
+
+// Play button shared by the pages that can be played as a whole.
+export component PlayAll inherits Rectangle {
+    in property <string> uri;
+    in property <bool> playing;
+    private property <bool> pauses: root.playing && Player.state == PlayState.playing;
+    width: 56px;
+    height: 56px;
+    Pressable {
+        width: 100%;
+        height: 100%;
+        depth: 0.9;
+        label: root.pauses ? @tr("Pause") : @tr("Play");
+        clicked => {
+            if root.playing {
+                Player.toggle();
+            } else {
+                Items.play-all(root.uri, false);
+            }
+        }
+        Rectangle {
+            border-radius: self.width / 2;
+            background: Theme.accent;
+            Icon {
+                source: root.pauses ? Icons.pause-solid : Icons.play-solid;
+                colorize: Theme.on-accent;
+            }
+        }
+    }
+}
+
+export component CollectionPage inherits Rectangle {
+    private property <color> tint: Covers.tint(Collection.art, Covers.generation, Theme.tint);
+    animate tint {
+        duration: Theme.screen;
+    }
+
+    private property <length> art-size: min(root.width * 0.52, 260px);
+    private property <float> collapse: clamp(list.scrolled / (root.art-size + 40px), 0, 1);
+
+    list := TrackList {
+        tracks: Collection.tracks;
+        show-numbers: Collection.kind == CollectionKind.album;
+        header-height: header.preferred-height;
+
+        Rectangle {
+            y: 0;
+            height: root.art-size + 160px;
+            background: @linear-gradient(180deg, root.tint 0%, transparent 100%);
+            opacity: 0.8;
+        }
+
+        header := VerticalLayout {
+            padding-top: Theme.inset-top + 56px;
+            padding-bottom: Theme.gap-s;
+            spacing: Theme.gap-m;
+
+            HorizontalLayout {
+                alignment: center;
+                Rectangle {
+                    width: root.art-size;
+                    height: root.art-size;
+                    // Shrinks into the bar instead of just scrolling away.
+                    transform-scale-x: 1 - root.collapse * 0.25;
+                    transform-scale-y: self.transform-scale-x;
+                    opacity: 1 - root.collapse;
+                    if Collection.kind == CollectionKind.liked: Rectangle {
+                        border-radius: Theme.radius-card;
+                        background: Theme.accent;
+                        Icon {
+                            source: Icons.heart-solid;
+                            size: 72px;
+                            colorize: Theme.on-accent;
+                        }
+                    }
+                    if Collection.kind != CollectionKind.liked: Cover {
+                        url: Collection.art;
+                        radius: Theme.radius-card;
+                    }
+                }
+            }
+
+            VerticalLayout {
+                padding-left: Theme.gap-l;
+                padding-right: Theme.gap-l;
+                spacing: Theme.gap-xs;
+                Text {
+                    text: Collection.kind == CollectionKind.liked ? @tr("Liked tracks") : Collection.title;
+                    color: Theme.text;
+                    font-size: 26px;
+                    font-weight: Theme.heavy;
+                    wrap: word-wrap;
+                }
+                Text {
+                    text: Words.subtitle(Collection.subtitle);
+                    color: Theme.text-dim;
+                    overflow: elide;
+                }
+                if Collection.description != "": Text {
+                    text: Collection.description;
+                    color: Theme.text-dim;
+                    font-size: Theme.caption;
+                    wrap: word-wrap;
+                }
+            }
+
+            HorizontalLayout {
+                padding-left: Theme.gap-xs;
+                padding-right: Theme.gap-l;
+                if Collection.kind != CollectionKind.liked && !Collection.editable: VerticalLayout {
+                    alignment: center;
+                    IconButton {
+                        icon: Collection.saved ? Icons.circle-check : Icons.plus;
+                        toggled: Collection.saved;
+                        label: Collection.saved ? @tr("Remove from the library") : @tr("Add to the library");
+                        clicked => {
+                            Items.toggle-like(Collection.uri);
+                        }
+                    }
+                }
+                if Collection.kind != CollectionKind.liked: VerticalLayout {
+                    alignment: center;
+                    IconButton {
+                        icon: Icons.ellipsis-vertical;
+                        tint: Theme.text-dim;
+                        label: @tr("More actions");
+                        clicked => {
+                            Items.show-actions(Collection.uri);
+                        }
+                    }
+                }
+                Text {
+                    horizontal-stretch: 1;
+                    text: @tr("{n} track" | "{n} tracks" % Collection.track-count) + (Collection.total == "" ? "" : " · " + Collection.total);
+                    color: Theme.text-dim;
+                    font-size: Theme.caption;
+                    vertical-alignment: center;
+                    horizontal-alignment: center;
+                }
+                VerticalLayout {
+                    alignment: center;
+                    IconButton {
+                        icon: Icons.shuffle;
+                        label: @tr("Shuffle");
+                        clicked => {
+                            Items.play-all(Collection.uri, true);
+                        }
+                    }
+                }
+                PlayAll {
+                    uri: Collection.uri;
+                    playing: Collection.playing;
+                }
+            }
+
+            if Collection.hidden-content: Text {
+                x: Theme.gap-l;
+                width: parent.width - 2 * Theme.gap-l;
+                text: @tr("The service does not list the tracks of this playlist. It can still be played.");
+                color: Theme.text-dim;
+                font-size: Theme.caption;
+                wrap: word-wrap;
+            }
+        }
+    }
+
+    if Collection.busy.loading || Collection.busy.problem != Problem.none: BusyArea {
+        y: Theme.inset-top + 56px;
+        height: root.height - self.y - Theme.dock-height;
+        busy: Collection.busy;
+    }
+
+    PageBar {
+        y: 0;
+        title: Collection.kind == CollectionKind.liked ? @tr("Liked tracks") : Collection.title;
+        solid: root.collapse >= 1 ? 1 : 0;
+        animate solid {
+            duration: Theme.state;
+        }
+        back => {
+            Shell.back();
+        }
+    }
+}

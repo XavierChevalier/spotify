@@ -1,0 +1,181 @@
+import { Theme } from "../tokens.slint";
+import { Icons } from "../icons.slint";
+import { Items, Search, SearchFilter } from "../state.slint";
+import { Problem } from "../types.slint";
+import { Chip, Icon, IconButton, Pressable } from "../components/controls.slint";
+import { BusyArea, Heading, SearchField } from "../components/layout.slint";
+import { CardRow, TrackRowItem } from "../components/media.slint";
+
+export component SearchPage inherits Rectangle {
+    private property <bool> empty: Search.query == "";
+
+    VerticalLayout {
+        padding-top: Theme.inset-top + Theme.gap-l;
+
+        HorizontalLayout {
+            padding-left: Theme.gap-l;
+            padding-right: Theme.gap-l;
+            SearchField {
+                text <=> Search.query;
+                changed editing => {
+                    Search.editing = self.editing;
+                }
+                placeholder: @tr("Tracks, artists, albums, playlists");
+                edited(text) => {
+                    Search.query-changed(text);
+                }
+                accepted => {
+                    Search.submit();
+                }
+            }
+        }
+
+        if !root.empty: Flickable {
+            height: 60px;
+            content-width: chips.preferred-width;
+            chips := HorizontalLayout {
+                padding: Theme.gap-m;
+                padding-left: Theme.gap-l;
+                padding-right: Theme.gap-l;
+                spacing: Theme.gap-s;
+                for entry in [
+                    { filter: SearchFilter.all, text: @tr("All") },
+                    { filter: SearchFilter.tracks, text: @tr("Tracks") },
+                    { filter: SearchFilter.artists, text: @tr("Artists") },
+                    { filter: SearchFilter.albums, text: @tr("Albums") },
+                    { filter: SearchFilter.playlists, text: @tr("Playlists") },
+                ]: Chip {
+                    text: entry.text;
+                    selected: Search.filter == entry.filter;
+                    clicked => {
+                        Search.set-filter(entry.filter);
+                    }
+                }
+            }
+        }
+
+        Rectangle {
+            vertical-stretch: 1;
+            clip: true;
+
+            if root.empty: Flickable {
+                content-height: recent.preferred-height;
+                recent := VerticalLayout {
+                    alignment: start;
+                    padding-top: Theme.gap-xl;
+                    padding-bottom: Theme.dock-height + Theme.gap-xl;
+                    if Search.recent.length > 0: HorizontalLayout {
+                        padding-left: Theme.gap-l;
+                        padding-right: Theme.gap-xs;
+                        Heading {
+                            horizontal-stretch: 1;
+                            vertical-alignment: center;
+                            text: @tr("Recent searches");
+                        }
+                        IconButton {
+                            icon: Icons.trash-2;
+                            size: 20px;
+                            tint: Theme.text-dim;
+                            label: @tr("Clear recent searches");
+                            clicked => {
+                                Search.clear-recent();
+                            }
+                        }
+                    }
+                    for text[i] in Search.recent: Rectangle {
+                        height: 52px;
+                        Pressable {
+                            width: 100%;
+                            height: 100%;
+                            depth: 0.98;
+                            label: text;
+                            clicked => {
+                                Search.recent-tapped(i);
+                            }
+                            HorizontalLayout {
+                                padding-left: Theme.gap-l;
+                                padding-right: Theme.touch;
+                                spacing: Theme.gap-m;
+                                VerticalLayout {
+                                    alignment: center;
+                                    Icon {
+                                        source: Icons.history;
+                                        size: 20px;
+                                        colorize: Theme.text-dim;
+                                    }
+                                }
+                                Text {
+                                    horizontal-stretch: 1;
+                                    text: text;
+                                    color: Theme.text;
+                                    vertical-alignment: center;
+                                    overflow: elide;
+                                }
+                            }
+                        }
+                        IconButton {
+                            x: parent.width - self.width - Theme.gap-xs;
+                            icon: Icons.x;
+                            size: 18px;
+                            tint: Theme.text-dim;
+                            label: @tr("Remove {}", text);
+                            clicked => {
+                                Search.recent-removed(i);
+                            }
+                        }
+                    }
+                    if Search.recent.length == 0: Text {
+                        text: @tr("What do you want to hear?");
+                        color: Theme.text-dim;
+                        horizontal-alignment: center;
+                    }
+                }
+            }
+
+            if !root.empty: Flickable {
+                content-height: results.preferred-height;
+                results := VerticalLayout {
+                    alignment: start;
+                    padding-bottom: Theme.dock-height + Theme.gap-xl;
+                    if Search.has-best: CardRow {
+                        card: Search.best;
+                        clicked => {
+                            Items.open(Search.best.uri);
+                        }
+                        held => {
+                            Items.show-actions(Search.best.uri);
+                        }
+                    }
+                    for track[i] in Search.tracks: TrackRowItem {
+                        track: track;
+                        play => {
+                            Items.play-row(i);
+                        }
+                        more => {
+                            Items.show-actions(track.uri);
+                        }
+                    }
+                    for card in Search.cards: CardRow {
+                        card: card;
+                        clicked => {
+                            Items.open(card.uri);
+                        }
+                        held => {
+                            Items.show-actions(card.uri);
+                        }
+                    }
+                    if Search.no-match: Text {
+                        text: @tr("Nothing matches “{}”.", Search.query);
+                        color: Theme.text-dim;
+                        horizontal-alignment: center;
+                        wrap: word-wrap;
+                    }
+                }
+            }
+
+            if !root.empty && (Search.busy.loading || Search.busy.problem != Problem.none): BusyArea {
+                busy: Search.busy;
+            }
+        }
+    }
+}

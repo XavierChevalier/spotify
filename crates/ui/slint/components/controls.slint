@@ -1,0 +1,262 @@
+import { Motion, Theme } from "../tokens.slint";
+import { Icons } from "../icons.slint";
+
+export component Icon inherits Image {
+    in property <length> size: 24px;
+    width: root.size;
+    height: root.size;
+    colorize: Theme.text;
+    image-fit: contain;
+}
+
+// Shrinks a little under the finger. Wrap the visual part of anything that can be tapped.
+export component Pressable inherits Rectangle {
+    in property <bool> enabled: true;
+    in property <string> label;
+    in property <float> depth: 0.96;
+    out property <bool> pressed: area.pressed;
+    callback clicked();
+    callback held();
+
+    private property <bool> was-held;
+
+    accessible-role: button;
+    accessible-label: root.label;
+    accessible-enabled: root.enabled;
+    accessible-action-default => {
+        root.clicked();
+    }
+
+    area := TouchArea {
+        enabled: root.enabled;
+        clicked => {
+            if !root.was-held {
+                root.clicked();
+            }
+        }
+        pointer-event(event) => {
+            if event.kind == PointerEventKind.down {
+                root.was-held = false;
+            }
+        }
+    }
+
+    Timer {
+        interval: 420ms;
+        running: area.pressed && !root.was-held;
+        triggered => {
+            root.was-held = true;
+            root.held();
+        }
+    }
+
+    Rectangle {
+        width: 100%;
+        height: 100%;
+        transform-scale-x: area.pressed ? root.depth : 1;
+        transform-scale-y: self.transform-scale-x;
+        animate transform-scale-x {
+            duration: Theme.press;
+            easing: Motion.curve;
+        }
+        @children
+    }
+}
+
+// Round 48 px target around an icon.
+export component IconButton inherits Rectangle {
+    in property <image> icon;
+    in property <string> label;
+    in property <length> size: 24px;
+    in property <brush> tint: Theme.text;
+    in property <bool> enabled: true;
+    // For toggles: draws the state and announces it.
+    in property <bool> toggled;
+    in property <bool> toggle;
+    callback clicked();
+
+    width: Theme.touch;
+    height: Theme.touch;
+
+    Pressable {
+        width: 100%;
+        height: 100%;
+        depth: 0.86;
+        label: root.label;
+        enabled: root.enabled;
+        accessible-checkable: root.toggle;
+        accessible-checked: root.toggled;
+        clicked => {
+            root.clicked();
+        }
+        Icon {
+            source: root.icon;
+            size: root.size;
+            colorize: root.toggled ? Theme.accent : root.tint;
+            opacity: root.enabled ? 1 : 0.35;
+            animate colorize {
+                duration: Theme.state;
+            }
+        }
+    }
+
+    // A dot under the icon, so that the state does not rely on color alone.
+    if root.toggle: Rectangle {
+        y: parent.height - 9px;
+        width: 4px;
+        height: 4px;
+        border-radius: 2px;
+        background: Theme.accent;
+        opacity: root.toggled ? 1 : 0;
+        animate opacity {
+            duration: Theme.state;
+        }
+    }
+}
+
+export enum ButtonLook {
+    primary,
+    quiet,
+    danger,
+}
+
+export component Button inherits Rectangle {
+    in property <string> text;
+    in property <image> icon;
+    in property <ButtonLook> look: primary;
+    in property <bool> enabled: true;
+    callback clicked();
+
+    private property <color> ink: look == ButtonLook.primary ? Theme.on-accent : look == ButtonLook.danger ? Theme.danger : Theme.text;
+
+    min-height: Theme.touch;
+    horizontal-stretch: 0;
+
+    Pressable {
+        width: 100%;
+        height: 100%;
+        label: root.text;
+        enabled: root.enabled;
+        clicked => {
+            root.clicked();
+        }
+        Rectangle {
+            border-radius: self.height / 2;
+            background: root.look == ButtonLook.primary ? Theme.accent : Theme.surface-high;
+            opacity: root.enabled ? 1 : 0.4;
+            animate opacity {
+                duration: Theme.state;
+            }
+        }
+    }
+
+    HorizontalLayout {
+        padding-left: Theme.gap-xl;
+        padding-right: Theme.gap-xl;
+        spacing: Theme.gap-s;
+        alignment: center;
+        if root.icon.width > 0: VerticalLayout {
+            alignment: center;
+            Icon {
+                source: root.icon;
+                size: 20px;
+                colorize: root.ink;
+            }
+        }
+        Text {
+            text: root.text;
+            color: root.ink;
+            font-size: Theme.body;
+            font-weight: Theme.bold;
+            vertical-alignment: center;
+            overflow: elide;
+        }
+    }
+}
+
+export component Chip inherits Rectangle {
+    in property <string> text;
+    in property <bool> selected;
+    callback clicked();
+
+    height: 36px;
+    min-width: Theme.touch;
+
+    Pressable {
+        width: 100%;
+        height: 100%;
+        label: root.text;
+        accessible-checkable: true;
+        accessible-checked: root.selected;
+        clicked => {
+            root.clicked();
+        }
+        Rectangle {
+            border-radius: self.height / 2;
+            background: root.selected ? Theme.text : Theme.surface-high;
+            animate background {
+                duration: Theme.state;
+            }
+        }
+    }
+
+    HorizontalLayout {
+        padding-left: 14px;
+        padding-right: 14px;
+        Text {
+            text: root.text;
+            color: root.selected ? Theme.ink : Theme.text;
+            font-size: Theme.caption;
+            font-weight: Theme.bold;
+            vertical-alignment: center;
+            horizontal-alignment: center;
+            animate color {
+                duration: Theme.state;
+            }
+        }
+    }
+}
+
+export component Toggle inherits Rectangle {
+    in property <bool> checked;
+    in property <string> label;
+    callback toggled(bool);
+
+    width: Theme.touch;
+    height: Theme.touch;
+
+    accessible-role: switch;
+    accessible-label: root.label;
+    accessible-checkable: true;
+    accessible-checked: root.checked;
+    accessible-action-default => {
+        root.toggled(!root.checked);
+    }
+
+    Rectangle {
+        width: 44px;
+        height: 26px;
+        border-radius: 13px;
+        background: root.checked ? Theme.accent : Theme.surface-high;
+        animate background {
+            duration: Theme.state;
+        }
+        Rectangle {
+            x: root.checked ? 21px : 3px;
+            width: 20px;
+            height: 20px;
+            border-radius: 10px;
+            background: root.checked ? Theme.on-accent : Theme.text-dim;
+            animate x, background {
+                duration: Theme.state;
+                easing: Motion.curve;
+            }
+        }
+    }
+
+    TouchArea {
+        clicked => {
+            root.toggled(!root.checked);
+        }
+    }
+}

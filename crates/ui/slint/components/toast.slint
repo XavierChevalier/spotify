@@ -1,0 +1,78 @@
+import { Motion, Theme } from "../tokens.slint";
+import { Notice, NoticeKind } from "../state.slint";
+import { Words } from "words.slint";
+
+// A short message above the dock. Leaves by itself.
+export component Toast inherits Rectangle {
+    private property <bool> open: Notice.kind != NoticeKind.none;
+    private property <string> last;
+    private property <float> presence: root.open ? 1 : 0;
+    animate presence {
+        duration: Theme.state;
+        easing: Motion.curve;
+    }
+
+    pure function wording() -> string {
+        if Notice.kind == NoticeKind.switched-to-remote {
+            return @tr("Your account does not allow playing inside Sillon. Playback moves to the official player.");
+        }
+        if Notice.kind == NoticeKind.no-remote-device {
+            return @tr("Open the official app or turn on a speaker, then try again.");
+        }
+        if Notice.kind == NoticeKind.track-unavailable {
+            return @tr("“{}” is not available.", Notice.text);
+        }
+        if Notice.kind == NoticeKind.added-to-queue {
+            return @tr("Added to the queue" | "{n} tracks added to the queue" % Notice.count);
+        }
+        if Notice.kind == NoticeKind.playlist-updated {
+            return @tr("“{}” is up to date.", Notice.text);
+        }
+        return @tr("That did not work.") + " " + Words.problem(Notice.problem);
+    }
+
+    private property <int> id: Notice.id;
+    changed id => {
+        root.last = root.wording();
+    }
+    init => {
+        root.last = root.wording();
+    }
+
+    Timer {
+        interval: 4s;
+        running: root.open;
+        triggered => {
+            Notice.dismiss();
+        }
+    }
+
+    visible: root.presence > 0;
+    height: content.preferred-height;
+    opacity: root.presence;
+    accessible-role: text;
+    accessible-label: root.last;
+
+    Rectangle {
+        y: (1 - root.presence) * 16px;
+        border-radius: Theme.radius-card;
+        background: Theme.text;
+        content := HorizontalLayout {
+            padding: 14px;
+            padding-left: Theme.gap-l;
+            padding-right: Theme.gap-l;
+            Text {
+                text: root.last;
+                color: Theme.ink;
+                font-size: 14px;
+                font-weight: Theme.bold;
+                wrap: word-wrap;
+            }
+        }
+        TouchArea {
+            clicked => {
+                Notice.dismiss();
+            }
+        }
+    }
+}

@@ -1,0 +1,457 @@
+import { Motion, Theme } from "../tokens.slint";
+import { Icons } from "../icons.slint";
+import { Action, DeviceKind, MenuEntry, Player, Sheet, SheetKind } from "../state.slint";
+import { Card, Problem } from "../types.slint";
+import { Button, ButtonLook, Chip, Icon, Pressable } from "controls.slint";
+import { BusyArea, Heading } from "layout.slint";
+import { CardRow } from "media.slint";
+
+component Entry inherits Rectangle {
+    in property <image> icon;
+    in property <string> text;
+    in property <string> note;
+    in property <brush> tint: Theme.text;
+    in property <bool> selected;
+    callback clicked();
+
+    height: 56px;
+    Pressable {
+        width: 100%;
+        height: 100%;
+        depth: 0.98;
+        label: root.text;
+        clicked => {
+            root.clicked();
+        }
+        HorizontalLayout {
+            padding-left: Theme.gap-xl;
+            padding-right: Theme.gap-xl;
+            spacing: Theme.gap-l;
+            VerticalLayout {
+                alignment: center;
+                Icon {
+                    source: root.icon;
+                    size: 22px;
+                    colorize: root.selected ? Theme.accent : root.tint;
+                }
+            }
+            VerticalLayout {
+                horizontal-stretch: 1;
+                alignment: center;
+                Text {
+                    text: root.text;
+                    color: root.selected ? Theme.accent : root.tint;
+                    font-size: 16px;
+                    overflow: elide;
+                }
+                if root.note != "": Text {
+                    text: root.note;
+                    color: Theme.text-dim;
+                    font-size: Theme.caption;
+                    overflow: elide;
+                }
+            }
+            if root.selected: VerticalLayout {
+                alignment: center;
+                Icon {
+                    source: Icons.check;
+                    size: 20px;
+                    colorize: Theme.accent;
+                }
+            }
+        }
+    }
+}
+
+component Field inherits Rectangle {
+    in-out property <string> text <=> input.text;
+    in property <string> label;
+    callback accepted();
+    height: 60px;
+    Rectangle {
+        border-radius: Theme.radius-card;
+        background: Theme.surface-high;
+        border-width: input.has-focus ? 1.5px : 0px;
+        border-color: Theme.accent;
+    }
+    Text {
+        x: Theme.gap-l;
+        y: 9px;
+        text: root.label;
+        color: Theme.text-dim;
+        font-size: 12px;
+    }
+    input := TextInput {
+        x: Theme.gap-l;
+        y: 26px;
+        width: parent.width - 2 * Theme.gap-l;
+        height: 24px;
+        single-line: true;
+        color: Theme.text;
+        font-size: 16px;
+        selection-background-color: Theme.accent;
+        selection-foreground-color: Theme.on-accent;
+        accessible-role: text-input;
+        accessible-label: root.label;
+        accepted => {
+            root.accepted();
+        }
+    }
+}
+
+component ActionsSheet inherits Rectangle {
+    pure function text(entry: MenuEntry) -> string {
+        if entry.action == Action.play {
+            return @tr("Play");
+        }
+        if entry.action == Action.play-next {
+            return @tr("Play next");
+        }
+        if entry.action == Action.add-to-queue {
+            return @tr("Add to the queue");
+        }
+        if entry.action == Action.toggle-like {
+            return entry.active ? @tr("Remove from the library") : @tr("Add to the library");
+        }
+        if entry.action == Action.add-to-playlist {
+            return @tr("Add to a playlist");
+        }
+        if entry.action == Action.remove-from-playlist {
+            return @tr("Remove from this playlist");
+        }
+        if entry.action == Action.start-radio {
+            return @tr("Start a radio");
+        }
+        if entry.action == Action.go-to-album {
+            return @tr("Go to the album");
+        }
+        if entry.action == Action.go-to-artist {
+            return @tr("Go to the artist");
+        }
+        if entry.action == Action.edit-playlist {
+            return @tr("Rename");
+        }
+        return @tr("Delete the playlist");
+    }
+
+    pure function icon(entry: MenuEntry) -> image {
+        if entry.action == Action.play {
+            return Icons.play;
+        }
+        if entry.action == Action.play-next {
+            return Icons.list-start;
+        }
+        if entry.action == Action.add-to-queue {
+            return Icons.list-end;
+        }
+        if entry.action == Action.toggle-like {
+            return entry.active ? Icons.heart-solid : Icons.heart;
+        }
+        if entry.action == Action.add-to-playlist {
+            return Icons.list-plus;
+        }
+        if entry.action == Action.remove-from-playlist {
+            return Icons.x;
+        }
+        if entry.action == Action.start-radio {
+            return Icons.radio;
+        }
+        if entry.action == Action.go-to-album {
+            return Icons.disc-3;
+        }
+        if entry.action == Action.go-to-artist {
+            return Icons.user-round;
+        }
+        if entry.action == Action.edit-playlist {
+            return Icons.pencil;
+        }
+        return Icons.trash-2;
+    }
+
+    VerticalLayout {
+        CardRow {
+            card: Sheet.item;
+        }
+        Rectangle {
+            height: 1px;
+            background: Theme.line;
+        }
+        for entry in Sheet.entries: Entry {
+            icon: root.icon(entry);
+            text: root.text(entry);
+            tint: entry.action == Action.delete-playlist ? Theme.danger : Theme.text;
+            clicked => {
+                Sheet.act(entry.action);
+            }
+        }
+    }
+}
+
+component PickerSheet inherits Rectangle {
+    VerticalLayout {
+        HorizontalLayout {
+            padding-left: Theme.gap-xl;
+            padding-bottom: Theme.gap-s;
+            Heading {
+                text: @tr("Add to a playlist");
+            }
+        }
+        Entry {
+            icon: Icons.plus;
+            text: @tr("New playlist");
+            clicked => {
+                Sheet.new-playlist-with-track();
+            }
+        }
+        Flickable {
+            height: min(self.content-height, 340px);
+            content-height: Sheet.playlists.length * 68px;
+            for card[i] in Sheet.playlists: CardRow {
+                y: i * 68px;
+                card: card;
+                clicked => {
+                    Sheet.add-to(card.uri);
+                }
+            }
+        }
+    }
+}
+
+component EditorSheet inherits Rectangle {
+    VerticalLayout {
+        padding-left: Theme.gap-xl;
+        padding-right: Theme.gap-xl;
+        spacing: Theme.gap-l;
+        Heading {
+            text: Sheet.creating ? @tr("New playlist") : @tr("Rename the playlist");
+        }
+        name := Field {
+            label: @tr("Name");
+            text: Sheet.name;
+            accepted => {
+                save.clicked();
+            }
+        }
+        description := Field {
+            label: @tr("Description");
+            text: Sheet.description;
+            accepted => {
+                save.clicked();
+            }
+        }
+        save := Button {
+            text: Sheet.creating ? @tr("Create") : @tr("Save");
+            enabled: name.text != "";
+            clicked => {
+                if name.text != "" {
+                    Sheet.save-playlist(name.text, description.text);
+                }
+            }
+        }
+    }
+}
+
+component ConfirmSheet inherits Rectangle {
+    VerticalLayout {
+        padding-left: Theme.gap-xl;
+        padding-right: Theme.gap-xl;
+        spacing: Theme.gap-l;
+        Heading {
+            text: @tr("Delete “{}”?", Sheet.name);
+        }
+        Text {
+            text: @tr("It will disappear from your account, on all your devices.");
+            color: Theme.text-dim;
+            wrap: word-wrap;
+        }
+        HorizontalLayout {
+            spacing: Theme.gap-m;
+            Button {
+                horizontal-stretch: 1;
+                look: ButtonLook.quiet;
+                text: @tr("Cancel");
+                clicked => {
+                    Sheet.close();
+                }
+            }
+            Button {
+                horizontal-stretch: 1;
+                look: ButtonLook.danger;
+                text: @tr("Delete");
+                clicked => {
+                    Sheet.confirm-delete();
+                }
+            }
+        }
+    }
+}
+
+component SleepSheet inherits Rectangle {
+    VerticalLayout {
+        HorizontalLayout {
+            padding-left: Theme.gap-xl;
+            padding-bottom: Theme.gap-s;
+            Heading {
+                text: Player.sleep-minutes > 0 ? @tr("Stops in {n} minute" | "Stops in {n} minutes" % Player.sleep-minutes) : @tr("Sleep timer");
+            }
+        }
+        for minutes in [10, 20, 30, 45, 60, 90]: Entry {
+            icon: Icons.clock;
+            text: @tr("{n} minute" | "{n} minutes" % minutes);
+            clicked => {
+                Sheet.set-sleep-timer(minutes);
+            }
+        }
+        Entry {
+            icon: Icons.music;
+            text: @tr("End of the track");
+            clicked => {
+                Sheet.set-sleep-timer(0);
+            }
+        }
+        if Player.sleep-minutes > 0: Entry {
+            icon: Icons.x;
+            text: @tr("Turn off the timer");
+            clicked => {
+                Sheet.set-sleep-timer(-1);
+            }
+        }
+    }
+}
+
+component DevicesSheet inherits Rectangle {
+    pure function icon(kind: DeviceKind) -> image {
+        if kind == DeviceKind.phone {
+            return Icons.smartphone;
+        }
+        if kind == DeviceKind.computer {
+            return Icons.laptop;
+        }
+        if kind == DeviceKind.tv {
+            return Icons.tv;
+        }
+        if kind == DeviceKind.car {
+            return Icons.car;
+        }
+        return Icons.speaker;
+    }
+
+    VerticalLayout {
+        HorizontalLayout {
+            padding-left: Theme.gap-xl;
+            padding-bottom: Theme.gap-s;
+            Heading {
+                text: @tr("Play on");
+            }
+        }
+        for device in Sheet.devices: Entry {
+            icon: root.icon(device.kind);
+            text: device.name;
+            selected: device.active;
+            clicked => {
+                Sheet.select-device(device.id);
+            }
+        }
+        if Sheet.devices.length == 0 && !Sheet.devices-busy.loading && Sheet.devices-busy.problem == Problem.none: Text {
+            height: 80px;
+            text: @tr("No player found. Open the official app or turn on a speaker.");
+            color: Theme.text-dim;
+            horizontal-alignment: center;
+            vertical-alignment: center;
+            wrap: word-wrap;
+        }
+        if Sheet.devices-busy.loading || Sheet.devices-busy.problem != Problem.none: BusyArea {
+            height: 192px;
+            busy: Sheet.devices-busy;
+            rows: 3;
+        }
+    }
+}
+
+// Slides from the bottom, over everything. Closes by dragging down, tapping outside or going back.
+export component SheetHost inherits Rectangle {
+    private property <bool> open: Sheet.kind != SheetKind.none;
+    // Keeps drawing the last sheet while it leaves.
+    private property <SheetKind> shown: SheetKind.none;
+    private property <length> drag;
+    private property <float> presence: root.open ? 1 : 0;
+    animate presence {
+        duration: Theme.screen;
+        easing: Motion.curve;
+    }
+
+    function follow() {
+        if root.open {
+            root.shown = Sheet.kind;
+            root.drag = 0px;
+        }
+    }
+    private property <SheetKind> kind: Sheet.kind;
+    changed kind => {
+        root.follow();
+    }
+    init => {
+        root.follow();
+    }
+
+    visible: root.presence > 0;
+
+    Rectangle {
+        background: Theme.scrim;
+        opacity: root.presence;
+        TouchArea {
+            enabled: root.open;
+            clicked => {
+                Sheet.close();
+            }
+        }
+    }
+
+    Rectangle {
+        height: body.preferred-height;
+        y: root.height - self.height * root.presence + root.drag;
+        border-top-left-radius: Theme.radius-sheet;
+        border-top-right-radius: Theme.radius-sheet;
+        background: Theme.surface;
+        accessible-role: groupbox;
+        accessible-label: @tr("Menu");
+
+        grab := TouchArea {
+            property <length> start;
+            pointer-event(event) => {
+                if event.kind == PointerEventKind.down {
+                    self.start = self.absolute-position.y + self.mouse-y;
+                } else if event.kind == PointerEventKind.up || event.kind == PointerEventKind.cancel {
+                    if root.drag > 80px {
+                        Sheet.close();
+                    } else {
+                        root.drag = 0px;
+                    }
+                }
+            }
+            moved => {
+                root.drag = max(0px, self.absolute-position.y + self.mouse-y - self.start);
+            }
+        }
+
+        body := VerticalLayout {
+            padding-bottom: Theme.inset-bottom + Theme.gap-l;
+            Rectangle {
+                height: 28px;
+                Rectangle {
+                    width: 36px;
+                    height: 4px;
+                    border-radius: 2px;
+                    background: Theme.text-dim;
+                    opacity: 0.5;
+                }
+            }
+            if root.shown == SheetKind.actions: ActionsSheet { }
+            if root.shown == SheetKind.playlist-picker: PickerSheet { }
+            if root.shown == SheetKind.playlist-editor: EditorSheet { }
+            if root.shown == SheetKind.confirm-delete: ConfirmSheet { }
+            if root.shown == SheetKind.sleep-timer: SleepSheet { }
+            if root.shown == SheetKind.devices: DevicesSheet { }
+        }
+    }
+}

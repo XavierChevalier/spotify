@@ -1,10 +1,13 @@
 [package]
 name = "sillon-web-api"
+description = "Official Spotify Web API and OAuth, behind the ports of Sillon."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 publish.workspace = true
+# One integration test binary (`tests/main.rs`): it links once and shares `tests/support`.
+autotests = false
 
 [dependencies]
 sillon-domain = { workspace = true }
@@ -24,6 +27,18 @@ criterion = { workspace = true }
 proptest = { workspace = true }
 tiny_http = { workspace = true }
 sillon-application = { workspace = true, features = ["testing"] }
+
+[lib]
+# Its unit tests are not benchmarks and would refuse the options of Criterion.
+bench = false
+
+[[test]]
+name = "web_api"
+path = "tests/main.rs"
+
+[[bench]]
+name = "parse"
+harness = false
 
 [lints]
 workspace = true

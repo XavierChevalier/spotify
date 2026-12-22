@@ -1,0 +1,215 @@
+import { Motion, Theme } from "../tokens.slint";
+import { Icons } from "../icons.slint";
+import { Shell, Player, Tab, PlayState } from "../state.slint";
+import { Icon, IconButton, Pressable } from "controls.slint";
+import { Cover } from "media.slint";
+import { Groove } from "groove.slint";
+
+component DockTab inherits Rectangle {
+    in property <image> icon;
+    in property <string> text;
+    in property <bool> selected;
+    callback clicked();
+
+    horizontal-stretch: 1;
+    accessible-role: tab;
+    accessible-label: root.text;
+    accessible-item-selected: root.selected;
+    accessible-action-default => {
+        root.clicked();
+    }
+
+    TouchArea {
+        clicked => {
+            root.clicked();
+        }
+    }
+
+    HorizontalLayout {
+        alignment: center;
+        spacing: Theme.gap-s;
+        VerticalLayout {
+            alignment: center;
+            Icon {
+                source: root.icon;
+                size: 22px;
+                colorize: root.selected ? Theme.accent : Theme.text-dim;
+                animate colorize {
+                    duration: Theme.state;
+                }
+            }
+        }
+        // Only the current place is named: the label unfolds when selected.
+        Rectangle {
+            width: root.selected ? label.preferred-width : 0px;
+            clip: true;
+            animate width {
+                duration: Theme.state;
+                easing: Motion.curve;
+            }
+            label := Text {
+                x: 0;
+                text: root.text;
+                color: Theme.accent;
+                font-size: Theme.caption;
+                font-weight: Theme.bold;
+            }
+        }
+    }
+}
+
+// The floating shape at the bottom: what plays now, then the three places. One body, so that the
+// mini player reads as part of the navigation and grows into the full player.
+export component Dock inherits Rectangle {
+    // Reports a vertical drag on the mini player, in pixels upwards.
+    callback drag-started();
+    callback dragged(length);
+    callback drag-ended(length);
+
+    private property <length> player-height: Player.visible ? 64px : 0px;
+    animate player-height {
+        duration: Theme.screen;
+        easing: Motion.curve;
+    }
+
+    height: 56px + root.player-height;
+
+    Rectangle {
+        border-radius: 28px;
+        background: Theme.surface;
+        border-width: 1px;
+        border-color: Theme.line;
+        drop-shadow-blur: 24px;
+        drop-shadow-offset-y: 8px;
+        drop-shadow-color: #00000080;
+        clip: true;
+
+        // Mini player.
+        Rectangle {
+            y: 0;
+            height: root.player-height;
+            clip: true;
+
+            swipe := TouchArea {
+                height: 64px;
+                y: 0;
+                private property <length> start;
+                accessible-role: button;
+                accessible-label: @tr("Open the player: {}, {}", Player.title, Player.artists);
+                accessible-action-default => {
+                    Shell.set-player-open(true);
+                }
+                pointer-event(event) => {
+                    if event.kind == PointerEventKind.down {
+                        self.start = self.absolute-position.y + self.mouse-y;
+                        root.drag-started();
+                    } else if event.kind == PointerEventKind.up || event.kind == PointerEventKind.cancel {
+                        root.drag-ended(self.start - self.absolute-position.y - self.mouse-y);
+                    }
+                }
+                moved => {
+                    root.dragged(self.start - self.absolute-position.y - self.mouse-y);
+                }
+            }
+
+            HorizontalLayout {
+                height: 64px;
+                y: 0;
+                // Above the groove, which takes the last 10 px.
+                padding-bottom: 10px;
+                padding-left: 10px;
+                padding-right: 4px;
+                spacing: Theme.gap-m;
+                VerticalLayout {
+                    alignment: center;
+                    Cover {
+                        width: 40px;
+                        height: 40px;
+                        url: Player.art;
+                        radius: 18px;
+                    }
+                }
+                VerticalLayout {
+                    alignment: center;
+                    horizontal-stretch: 1;
+                    Text {
+                        text: Player.title;
+                        color: Theme.text;
+                        font-size: 14px;
+                        font-weight: Theme.bold;
+                        overflow: elide;
+                    }
+                    Text {
+                        text: Player.device == "" ? Player.artists : @tr("{} on {}", Player.artists, Player.device);
+                        color: Player.device == "" ? Theme.text-dim : Theme.accent;
+                        font-size: 12px;
+                        overflow: elide;
+                    }
+                }
+                VerticalLayout {
+                    alignment: center;
+                    IconButton {
+                        icon: Player.state == PlayState.playing || Player.state == PlayState.buffering ? Icons.pause-solid : Icons.play-solid;
+                        label: Player.state == PlayState.playing ? @tr("Pause") : @tr("Play");
+                        clicked => {
+                            Player.toggle();
+                        }
+                    }
+                }
+                VerticalLayout {
+                    alignment: center;
+                    IconButton {
+                        icon: Icons.skip-forward-solid;
+                        size: 20px;
+                        label: @tr("Next track");
+                        clicked => {
+                            Player.next();
+                        }
+                    }
+                }
+            }
+
+            Groove {
+                x: Theme.gap-xl;
+                y: 64px - self.height - 1px;
+                width: parent.width - 2 * Theme.gap-xl;
+                height: 8px;
+                amplitude: 2px;
+                thickness: 2px;
+                progress: Player.progress;
+                playing: Player.state == PlayState.playing;
+            }
+        }
+
+        HorizontalLayout {
+            y: root.player-height;
+            height: 56px;
+            padding-left: Theme.gap-m;
+            padding-right: Theme.gap-m;
+            DockTab {
+                icon: Icons.disc-3;
+                text: @tr("Listen");
+                selected: Shell.tab == Tab.listen;
+                clicked => {
+                    Shell.select-tab(Tab.listen);
+                }
+            }
+            DockTab {
+                icon: Icons.search;
+                text: @tr("Search");
+                selected: Shell.tab == Tab.search;
+                clicked => {
+                    Shell.select-tab(Tab.search);
+                }
+            }
+            DockTab {
+                icon: Icons.library;
+                text: @tr("Library");
+                selected: Shell.tab == Tab.library;
+                clicked => {
+                    Shell.select-tab(Tab.library);
+                }
+            }
+        }
+    }
+}

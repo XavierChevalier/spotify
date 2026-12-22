@@ -1,0 +1,407 @@
+// State written by the binding (src/bind) and read by the pages, one global per region, plus the
+// callbacks the pages use to speak back.
+import { Busy, Card, TrackRow, QueueRow, Problem, Subtitle } from "types.slint";
+
+export enum Tab {
+    listen,
+    search,
+    library,
+}
+
+export enum Page {
+    none,
+    collection,
+    artist,
+    settings,
+    equalizer,
+}
+
+export enum Repeat {
+    off,
+    all,
+    one,
+}
+
+export enum PlayState {
+    idle,
+    buffering,
+    playing,
+    paused,
+}
+
+export global Shell {
+    in property <bool> signed-in: true;
+    in property <Tab> tab;
+    in property <Page> page;
+    in property <int> depth;
+    in property <bool> player-open;
+    in property <bool> queue-open;
+    in property <bool> lyrics-open;
+    in property <bool> offline;
+
+    callback select-tab(Tab);
+    callback back();
+    callback set-player-open(bool);
+    callback set-queue-open(bool);
+    callback set-lyrics-open(bool);
+}
+
+// Things that can be asked from any list.
+export global Items {
+    callback open(uri: string);
+    callback show-actions(uri: string);
+    callback play-row(index: int);
+    // Empty uri: the visible page.
+    callback play-all(uri: string, shuffled: bool);
+    callback toggle-like(uri: string);
+    callback enqueue(uri: string);
+    callback load-more();
+    callback refresh();
+}
+
+export global Player {
+    in property <bool> visible;
+    in property <PlayState> state;
+    in property <string> uri;
+    in property <string> title;
+    in property <string> artists;
+    in property <string> art;
+    in property <string> previous-art;
+    in property <string> next-art;
+    in property <string> context-title;
+    // 0 to 1.
+    in property <float> progress;
+    in property <string> elapsed;
+    in property <string> remaining;
+    in property <duration> length;
+    in property <bool> liked;
+    in property <bool> shuffled;
+    in property <Repeat> repeat;
+    in property <bool> has-lyrics;
+    in property <string> device;
+    in property <int> sleep-minutes;
+    in property <bool> can-edit-queue;
+
+    callback toggle();
+    callback next();
+    callback previous();
+    // 0 to 1.
+    callback seek(float);
+    callback toggle-shuffle();
+    callback cycle-repeat();
+    callback show-devices();
+    callback show-sleep-timer();
+    pure callback time-at(progress: float) -> string;
+}
+
+export enum SectionKind {
+    resume,
+    recently-played,
+    on-repeat,
+    your-artists,
+    rediscover,
+}
+
+export struct Section {
+    kind: SectionKind,
+    cards: [Card],
+}
+
+export global Home {
+    in property <Busy> busy;
+    in property <int> hour: 9;
+    in property <string> user-name;
+    in property <[Section]> sections;
+}
+
+export enum SearchFilter {
+    all,
+    tracks,
+    artists,
+    albums,
+    playlists,
+}
+
+export global Search {
+    in property <Busy> busy;
+    in-out property <string> query;
+    // The field has the focus.
+    in-out property <bool> editing;
+    in property <SearchFilter> filter;
+    in property <[string]> recent;
+    in property <bool> has-best;
+    in property <Card> best;
+    in property <[TrackRow]> tracks;
+    in property <[Card]> cards;
+    in property <bool> no-match;
+
+    callback query-changed(string);
+    callback submit();
+    callback set-filter(SearchFilter);
+    callback recent-tapped(int);
+    callback recent-removed(int);
+    callback clear-recent();
+}
+
+export enum LibraryFilter {
+    all,
+    playlists,
+    albums,
+    artists,
+}
+
+export enum LibrarySort {
+    recent,
+    name,
+    creator,
+}
+
+export global Library {
+    in property <Busy> busy;
+    in property <bool> syncing;
+    in property <LibraryFilter> filter;
+    in property <LibrarySort> sort;
+    in property <bool> grid;
+    in property <bool> show-liked;
+    in property <int> liked-count;
+    in property <[Card]> cards;
+
+    callback set-filter(LibraryFilter);
+    callback set-sort(LibrarySort);
+    callback set-grid(bool);
+    callback query-changed(string);
+    callback create-playlist();
+}
+
+export enum CollectionKind {
+    album,
+    playlist,
+    liked,
+}
+
+export global Collection {
+    in property <Busy> busy;
+    in property <CollectionKind> kind;
+    in property <string> uri;
+    in property <string> title;
+    in property <Subtitle> subtitle;
+    in property <string> description;
+    in property <string> art;
+    in property <int> track-count;
+    in property <string> total;
+    in property <bool> saved;
+    in property <bool> editable;
+    in property <bool> hidden-content;
+    in property <bool> playing;
+    in property <[TrackRow]> tracks;
+
+    callback filter-changed(string);
+}
+
+export global Artist {
+    in property <Busy> busy;
+    in property <string> uri;
+    in property <string> name;
+    in property <string> art;
+    in property <bool> followed;
+    in property <bool> playing;
+    in property <[TrackRow]> popular;
+    in property <[Card]> albums;
+    in property <[Card]> singles;
+    in property <[Card]> related;
+}
+
+export global Queue {
+    in property <bool> has-current;
+    in property <TrackRow> current;
+    // Manual entries first, then what follows in the context.
+    in property <[QueueRow]> upcoming;
+    in property <int> manual-count;
+    in property <string> context-title;
+    in property <bool> editable;
+
+    callback jump(entry: string);
+    callback remove(entry: string);
+    callback move(entry: string, to: int);
+    callback clear();
+}
+
+export global Lyrics {
+    in property <Busy> busy;
+    in property <[string]> lines;
+    in property <bool> synced;
+    // Milliseconds, one per line when synchronized.
+    in property <[int]> starts;
+    in property <int> active: -1;
+    in property <string> provider;
+
+    callback seek-line(int);
+}
+
+export enum SheetKind {
+    none,
+    actions,
+    playlist-picker,
+    playlist-editor,
+    confirm-delete,
+    sleep-timer,
+    devices,
+}
+
+export enum Action {
+    play,
+    play-next,
+    add-to-queue,
+    toggle-like,
+    add-to-playlist,
+    remove-from-playlist,
+    start-radio,
+    go-to-album,
+    go-to-artist,
+    edit-playlist,
+    delete-playlist,
+}
+
+export struct MenuEntry {
+    action: Action,
+    active: bool,
+}
+
+export enum DeviceKind {
+    phone,
+    computer,
+    speaker,
+    tv,
+    car,
+    other,
+}
+
+export struct DeviceRow {
+    id: string,
+    name: string,
+    kind: DeviceKind,
+    active: bool,
+}
+
+export global Sheet {
+    in property <SheetKind> kind;
+    in property <Card> item;
+    in property <[MenuEntry]> entries;
+    in property <[Card]> playlists;
+    in property <string> name;
+    in property <string> description;
+    in property <bool> creating;
+    in property <Busy> devices-busy;
+    in property <[DeviceRow]> devices;
+
+    callback close();
+    callback act(Action);
+    callback add-to(uri: string);
+    callback new-playlist-with-track();
+    callback save-playlist(name: string, description: string);
+    callback confirm-delete();
+    // Minutes; 0 stops at the end of the track, -1 turns the timer off.
+    callback set-sleep-timer(int);
+    callback select-device(id: string);
+}
+
+export enum NoticeKind {
+    none,
+    switched-to-remote,
+    no-remote-device,
+    track-unavailable,
+    added-to-queue,
+    playlist-updated,
+    action-failed,
+}
+
+export global Notice {
+    in property <NoticeKind> kind;
+    in property <int> id;
+    in property <string> text;
+    in property <int> count;
+    in property <Problem> problem;
+
+    callback dismiss();
+}
+
+export enum OnboardingStep {
+    client-id,
+    authorizing,
+    playback,
+}
+
+export global Onboarding {
+    in property <OnboardingStep> step;
+    in property <string> client-id;
+    in property <bool> client-id-valid;
+    in property <Problem> problem;
+
+    callback client-id-changed(string);
+    callback open-dashboard();
+    callback sign-in();
+    callback cancel();
+    callback enable-in-app();
+    callback skip-in-app();
+}
+
+export enum PlaybackMode {
+    automatic,
+    in-app,
+    remote,
+}
+
+export enum Quality {
+    low,
+    normal,
+    high,
+}
+
+export enum Language {
+    system,
+    french,
+    english,
+}
+
+export enum Preset {
+    custom,
+    flat,
+    bass,
+    treble,
+    voice,
+    acoustic,
+    electronic,
+    night,
+}
+
+export global Settings {
+    in property <string> user-name;
+    in property <string> avatar;
+    in property <PlaybackMode> mode;
+    in property <bool> in-app-enabled;
+    in property <bool> in-app-refused;
+    in property <Quality> quality: normal;
+    in property <int> crossfade-seconds;
+    in property <bool> normalize;
+    in property <bool> mono;
+    in property <bool> autoplay;
+    in property <[float]> bands: [0, 0, 0, 0, 0, 0, 0];
+    in property <Preset> preset: flat;
+    in property <Language> language;
+    in property <int> cache-limit-mb: 512;
+    in property <string> version;
+
+    callback set-mode(PlaybackMode);
+    callback enable-in-app();
+    callback set-quality(Quality);
+    callback set-crossfade(int);
+    callback set-normalize(bool);
+    callback set-mono(bool);
+    callback set-autoplay(bool);
+    callback set-band(band: int, gain: float);
+    callback set-preset(Preset);
+    callback set-language(Language);
+    callback set-cache-limit(int);
+    callback clear-cache();
+    callback sign-out();
+}

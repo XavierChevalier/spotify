@@ -65,6 +65,11 @@ impl Account {
         self.ports.tokens.state()
     }
 
+    /// Whether an authorization was asked for and the browser has brought nothing back yet.
+    pub fn awaits_answer(&self) -> bool {
+        self.ports.tokens.awaits_answer()
+    }
+
     /// The client id of the last sign-in, to offer it again.
     pub fn client_id(&self) -> Option<String> {
         self.ports.tokens.vault.client_id()
@@ -126,6 +131,7 @@ impl Account {
     fn listen(self: &Arc<Self>, attempt: u64, scope: &AuthorizationScope) -> PortResult<()> {
         let account = Arc::clone(self);
         let on_redirect = move |url| {
+            account.ports.tokens.update(|session, _| session.hear(attempt));
             // Leaves the listener at once: what follows waits for the network.
             let visitor = Arc::clone(&account);
             account.run_in_foreground(Box::new(move || visitor.redirected(attempt, &url)));

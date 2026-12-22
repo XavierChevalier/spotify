@@ -59,6 +59,7 @@ fn onboarding(window: &ui::AppWindow, view: &view::OnboardingView) {
         view::OnboardingStep::Authorizing => ui::OnboardingStep::Authorizing,
         view::OnboardingStep::Playback => ui::OnboardingStep::Playback,
     });
+    onboarding.set_unanswered(view.unanswered);
     onboarding.set_client_id(text(&view.client_id));
     onboarding.set_client_id_valid(view.client_id_valid);
     onboarding.set_problem(view.error.as_ref().map_or(ui::Problem::None, convert::problem));

@@ -93,6 +93,22 @@ struct DeviceList {
     devices: Vec<Device>,
 }
 
+/// How long to hope for what the browser brings back, once the user is back themselves.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+enum Patience {
+    /// They are not back, or nothing was asked.
+    #[default]
+    Unlimited,
+    Until(Duration),
+    Over,
+}
+
+impl Patience {
+    const fn due(self) -> Option<Duration> {
+        if let Self::Until(due) = self { Some(due) } else { None }
+    }
+}
+
 pub struct Controller {
     cases: UseCases,
     post: Post,
@@ -107,6 +123,7 @@ pub struct Controller {
     owner: Option<UserId>,
     client_id: Arc<str>,
     sign_in_error: Option<PortError>,
+    patience: Patience,
     /// Just signed in: asked where the music should play.
     choosing: bool,
 
@@ -155,6 +172,7 @@ impl Controller {
             owner: None,
             client_id: Arc::default(),
             sign_in_error: None,
+            patience: Patience::default(),
             choosing: false,
             home: HomeTab {
                 page: HomePage::default(),
@@ -216,7 +234,7 @@ impl Controller {
             matches!(self.playback.status, PlaybackStatus::Playing | PlaybackStatus::Buffering);
         let watching = self.visible && self.is_signed_in();
         let beat = (playing || watching).then(|| self.next_beat(now));
-        let due = [self.search.due(), self.sync_due];
+        let due = [self.search.due(), self.sync_due, self.patience.due()];
         due.into_iter().flatten().map(|due| due.saturating_sub(now)).chain(beat).min()
     }
 
@@ -255,6 +273,7 @@ impl Controller {
             Intent::Resumed => self.resumed(),
             Intent::Paused => {
                 self.visible = false;
+                self.patience = Patience::Unlimited;
                 self.cases.player.set_foreground(false);
                 self.cases.account.set_foreground(false);
             }
@@ -409,6 +428,7 @@ impl Controller {
         self.cases.account.set_foreground(true);
         self.touch(&[Region::Home, Region::Player, Region::Queue, Region::Lyrics]);
         if !self.is_signed_in() {
+            self.expect_answer();
             return;
         }
         let now = self.now();
@@ -429,6 +449,10 @@ impl Controller {
         }
         if self.sync_due.is_some_and(|due| due <= now) {
             self.sync();
+        }
+        if self.patience.due().is_some_and(|due| due <= now) {
+            self.patience = Patience::Over;
+            self.touch(&[Region::Onboarding]);
         }
         self.touch(&[Region::Player, Region::Lyrics]);
     }

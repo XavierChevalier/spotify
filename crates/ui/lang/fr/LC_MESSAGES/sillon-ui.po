@@ -327,6 +327,12 @@ msgstr "En attente du navigateur"
 msgid "Accept the request on the page that just opened, then come back here. Sillon never sees your password."
 msgstr "Acceptez la demande sur la page qui vient de s’ouvrir, puis revenez ici. Sillon ne voit jamais votre mot de passe."
 
+msgid "Nothing has come back from your browser yet: accept the request on its page, or open that page again."
+msgstr "Rien n’est encore revenu de votre navigateur : acceptez la demande sur sa page, ou rouvrez cette page."
+
+msgid "Open the page again"
+msgstr "Rouvrir la page"
+
 msgid "Where should the music play?"
 msgstr "Où écouter la musique ?"
 

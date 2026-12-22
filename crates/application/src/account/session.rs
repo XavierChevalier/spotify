@@ -14,6 +14,8 @@ struct Attempt {
     scope: AuthorizationScope,
     /// Taken by the redirect that answers it, so that none is accepted twice.
     challenge: Option<Challenge>,
+    /// Something came back from the browser, and nothing says yet that it was not the answer.
+    answered: bool,
 }
 
 /// Single-use values that tie a redirect to the attempt it answers.
@@ -78,13 +80,18 @@ impl Session {
         self.last_id
     }
 
+    /// Whether an attempt waits for the browser, which has brought nothing back yet.
+    pub fn awaits_answer(&self) -> bool {
+        self.attempt.as_ref().is_some_and(|attempt| !attempt.answered)
+    }
+
     // --- Attempts --------------------------------------------------------------------------
 
     /// Starts an attempt in place of the current one, if any.
     pub fn begin(&mut self, scope: AuthorizationScope, challenge: Challenge) -> u64 {
         self.cancel();
         let id = self.next_id();
-        self.attempt = Some(Attempt { id, scope, challenge: Some(challenge) });
+        self.attempt = Some(Attempt { id, scope, challenge: Some(challenge), answered: false });
         id
     }
 
@@ -108,6 +115,13 @@ impl Session {
         self.attempt.as_ref().is_some_and(|current| current.id == attempt)
     }
 
+    /// Takes note that a redirect came for `attempt`. [`check`](Self::check) comes later.
+    pub fn hear(&mut self, attempt: u64) {
+        if let Some(current) = self.attempt.as_mut().filter(|current| current.id == attempt) {
+            current.answered = true;
+        }
+    }
+
     /// Checks the `state` of a redirect received for `attempt`.
     pub fn check(&mut self, attempt: u64, state: Option<&Secret>) -> Verdict {
         let Some(current) = self.attempt.as_mut().filter(|current| current.id == attempt) else {
@@ -119,7 +133,10 @@ impl Session {
         };
         match current.challenge.take_if(right) {
             Some(Challenge { verifier, .. }) => Verdict::Expected { scope, verifier },
-            None if current.challenge.is_some() => Verdict::Unexpected { scope },
+            None if current.challenge.is_some() => {
+                current.answered = false;
+                Verdict::Unexpected { scope }
+            }
             None => Verdict::Late,
         }
     }

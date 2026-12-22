@@ -5,7 +5,7 @@ use std::{sync::Arc, time::Duration};
 use sillon_application::{AccountState, Output, PlaybackStatus};
 use sillon_domain::{EqPreset, MediaUri, PlayContext, QueueEntry, Track};
 
-use super::Controller;
+use super::{Controller, Patience};
 use crate::{
     BusyState, DevicesView, HomeSection, HomeSectionKind, HomeView, LyricsView, OnboardingStep,
     OnboardingView, Origin, PlayerView, QueueView, SettingsView, ShellView, TrackRow, ViewUpdate,
@@ -90,6 +90,7 @@ impl Controller {
                 AccountState::Authorizing => OnboardingStep::Authorizing,
                 AccountState::SignedIn(_) => OnboardingStep::Playback,
             },
+            unanswered: self.patience == Patience::Over && self.cases.account.awaits_answer(),
             client_id: Arc::clone(&self.client_id),
             client_id_valid: self.is_client_id_valid(),
             error: self.sign_in_error.clone(),

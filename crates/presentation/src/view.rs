@@ -404,6 +404,8 @@ pub enum OnboardingStep {
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct OnboardingView {
     pub step: OnboardingStep,
+    /// The user is back from the browser, but nothing else is: offer to open its page again.
+    pub unanswered: bool,
     pub client_id: Arc<str>,
     pub client_id_valid: bool,
     pub error: Option<PortError>,

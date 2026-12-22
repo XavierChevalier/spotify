@@ -1,4 +1,4 @@
-use std::sync::atomic::Ordering;
+use std::{sync::atomic::Ordering, time::Duration};
 
 use sillon_application::{
     Notice,
@@ -38,6 +38,88 @@ fn signing_in_goes_through_the_browser_then_asks_where_to_play() {
 
     app.send(Intent::Change(SettingChange::Mode(PlaybackMode::Remote)));
     assert!(app.screen().shell.signed_in);
+}
+
+/// The user is in the browser, in front of the page that asks for their consent.
+fn in_the_browser() -> App {
+    let mut app = App::new();
+    app.send(Intent::ClientIdChanged(CLIENT_ID.into()));
+    app.send(Intent::SignIn);
+    app.send(Intent::Paused);
+    app
+}
+
+#[test]
+fn a_browser_that_brings_nothing_back_can_be_asked_again() {
+    let mut app = in_the_browser();
+    app.wait(Duration::from_mins(5));
+    app.send(Intent::Resumed);
+    assert!(!app.screen().onboarding.unanswered, "the answer may be a moment behind the user");
+    app.wait(Duration::from_secs(5));
+    let onboarding = app.screen().onboarding;
+    assert_eq!(onboarding.step, OnboardingStep::Authorizing);
+    assert!(onboarding.unanswered);
+    assert_eq!(app.controller.next_wakeup(), None, "said once, then the phone can sleep");
+
+    app.send(Intent::SignIn);
+    let onboarding = app.screen().onboarding;
+    assert_eq!((onboarding.step, onboarding.unanswered), (OnboardingStep::Authorizing, false));
+    let pages = app.outside.browser.opened();
+    assert_eq!(pages.len(), 2);
+    assert_ne!(pages[0], pages[1], "a new attempt");
+
+    app.send(Intent::Paused);
+    app.approve();
+    app.send(Intent::Resumed);
+    assert_eq!(app.screen().onboarding.step, OnboardingStep::Playback);
+}
+
+#[test]
+fn an_answer_on_its_way_to_the_account_is_not_said_to_be_missing() {
+    let mut app = in_the_browser();
+    let redirect = app.outside.identity.approve(&app.outside.browser.current());
+    assert!(app.outside.redirects.deliver(&redirect));
+    // The network is slow: nothing of the sign-in goes further.
+    app.send_only(Intent::Resumed);
+    app.outside.clock.advance(Duration::from_mins(1));
+    app.send_only(Intent::Tick);
+    let onboarding = app.screen().onboarding;
+    assert_eq!((onboarding.step, onboarding.unanswered), (OnboardingStep::Authorizing, false));
+
+    app.settle();
+    assert_eq!(app.screen().onboarding.step, OnboardingStep::Playback);
+}
+
+#[test]
+fn going_back_to_the_browser_gives_it_time_again() {
+    let mut app = in_the_browser();
+    app.send(Intent::Resumed);
+    app.wait(Duration::from_secs(5));
+    assert!(app.screen().onboarding.unanswered);
+    app.send(Intent::Paused);
+    app.send(Intent::Resumed);
+    assert!(!app.screen().onboarding.unanswered);
+
+    app.send(Intent::Paused);
+    app.wait(Duration::from_mins(1));
+    app.send(Intent::Resumed);
+    app.send(Intent::CancelSignIn);
+    assert_eq!(app.screen().onboarding.step, OnboardingStep::ClientId);
+    app.send(Intent::SignIn);
+    app.wait(Duration::from_secs(5));
+    assert!(!app.screen().onboarding.unanswered, "the browser is only opening");
+}
+
+#[test]
+fn the_answer_to_an_older_page_does_not_end_the_wait() {
+    let mut app = in_the_browser();
+    let older = app.outside.browser.current();
+    app.send(Intent::SignIn);
+    app.outside.redirects.deliver(&app.outside.identity.approve(&older));
+    app.send(Intent::Resumed);
+    app.wait(Duration::from_secs(5));
+    let onboarding = app.screen().onboarding;
+    assert_eq!((onboarding.step, onboarding.unanswered), (OnboardingStep::Authorizing, true));
 }
 
 #[test]

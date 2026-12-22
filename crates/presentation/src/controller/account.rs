@@ -1,12 +1,12 @@
 //! Signing in and out, and the settings.
 
-use std::sync::Arc;
+use std::{sync::Arc, time::Duration};
 
 use sillon_application::{
     AccountState, Notice, PlaybackSnapshot, playback::PlaybackMode, ports::AuthorizationScope,
 };
 
-use super::{Controller, LyricsPanel};
+use super::{Controller, LyricsPanel, Patience};
 use crate::{
     BusyState, SettingChange, library::LibraryTab, navigation::Navigation, screen::Region,
     search::SearchTab,
@@ -15,6 +15,8 @@ use crate::{
 const DASHBOARD_URL: &str = "https://developer.spotify.com/dashboard";
 /// A client id is this many hexadecimal digits.
 const CLIENT_ID_LENGTH: usize = 32;
+/// Time left to the answer of the browser to follow the user back into the app.
+const ANSWER_DELAY: Duration = Duration::from_secs(3);
 
 impl Controller {
     pub(super) fn set_client_id(&mut self, text: &str) {
@@ -35,12 +37,22 @@ impl Controller {
         }
     }
 
+    /// Asks for an authorization in the browser. Again, when the first page brought nothing back.
     pub(super) fn sign_in(&mut self) {
         self.sign_in_error = None;
+        self.patience = Patience::Unlimited;
         self.touch(&[Region::Onboarding]);
         if self.is_client_id_valid() {
             let client_id = self.client_id.to_string();
             self.cases.account.begin(AuthorizationScope::Account { client_id });
+        }
+    }
+
+    /// The user is back in the app: without news of the browser soon, they are told.
+    pub(super) fn expect_answer(&mut self) {
+        if self.account == AccountState::Authorizing {
+            self.patience = Patience::Until(self.now() + ANSWER_DELAY);
+            self.touch(&[Region::Onboarding]);
         }
     }
 

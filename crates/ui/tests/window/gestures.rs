@@ -6,8 +6,8 @@ use i_slint_core::lengths::LogicalEdges;
 use sillon_application::{Notice, ports::PortError};
 use sillon_domain::EntryId;
 use sillon_presentation::{
-    BusyState, CollectionView, Intent, ItemAction, LibraryFilter, NoticeView, Route, SearchFilter,
-    SearchView, SheetView, ShellView, Tab, ViewUpdate,
+    BusyState, CollectionView, Intent, ItemAction, LibraryFilter, NoticeView, OnboardingStep,
+    OnboardingView, Route, SearchFilter, SearchView, SheetView, ShellView, Tab, ViewUpdate,
 };
 use slint::LogicalPosition;
 
@@ -39,6 +39,7 @@ pub const ALL: &[(&str, Test)] = &[
     ("the_end_of_the_results_asks_for_more", the_end_of_the_results_asks_for_more),
     ("results_that_do_not_grow_are_left_alone", results_that_do_not_grow_are_left_alone),
     ("waiting_never_covers_the_header_of_a_page", waiting_never_covers_the_header_of_a_page),
+    ("the_page_of_the_browser_can_be_opened_again", the_page_of_the_browser_can_be_opened_again),
     ("side_bars_cover_no_button", side_bars_cover_no_button),
     ("a_sheet_scrolls_in_a_short_window", a_sheet_scrolls_in_a_short_window),
     ("pulling_a_page_down_refreshes_it", pulling_a_page_down_refreshes_it),
@@ -417,6 +418,25 @@ fn waiting_never_covers_the_header_of_a_page(stage: &mut Stage) {
     let (_, header) = stage.extent_of("Following");
     let (rows, _) = stage.extent_of("Loading");
     assert!(rows >= header, "rows at {rows}, header down to {header}");
+}
+
+fn the_page_of_the_browser_can_be_opened_again(stage: &mut Stage) {
+    let waiting = |unanswered| {
+        let step = OnboardingStep::Authorizing;
+        stage.draw(ViewUpdate::Onboarding(OnboardingView {
+            step,
+            unanswered,
+            ..OnboardingView::default()
+        }));
+        stage.settle();
+    };
+    stage.draw(ViewUpdate::Shell(ShellView::default()));
+    waiting(false);
+    assert!(!stage.shows("Open the page again"), "the first one may still answer");
+    waiting(true);
+    stage.tap("Open the page again");
+    stage.tap("Cancel");
+    assert_eq!(stage.intents(), [Intent::SignIn, Intent::CancelSignIn]);
 }
 
 fn side_bars_cover_no_button(stage: &mut Stage) {

@@ -48,6 +48,8 @@ pub const ALL: &[(&str, Test)] = &[
     ("look_sleep_timer", sleep_timer),
     ("look_notice", notice),
     ("look_client_id", client_id),
+    ("look_waiting_for_the_browser", waiting_for_the_browser),
+    ("look_browser_without_answer", browser_without_answer),
     ("look_playback_choice", playback_choice),
 ];
 
@@ -287,6 +289,20 @@ fn client_id(stage: &mut Stage) {
         ..OnboardingView::default()
     };
     onboarding(stage, view, "onboarding-client-id");
+}
+
+fn waiting_for_the_browser(stage: &mut Stage) {
+    let view = OnboardingView { step: OnboardingStep::Authorizing, ..OnboardingView::default() };
+    onboarding(stage, view, "onboarding-waiting");
+}
+
+fn browser_without_answer(stage: &mut Stage) {
+    let view = OnboardingView {
+        step: OnboardingStep::Authorizing,
+        unanswered: true,
+        ..OnboardingView::default()
+    };
+    onboarding(stage, view, "onboarding-unanswered");
 }
 
 fn playback_choice(stage: &mut Stage) {

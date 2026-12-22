@@ -339,6 +339,8 @@ export enum OnboardingStep {
 
 export global Onboarding {
     in property <OnboardingStep> step;
+    // The browser brought nothing back.
+    in property <bool> unanswered;
     in property <string> client-id;
     in property <bool> client-id-valid;
     in property <Problem> problem;

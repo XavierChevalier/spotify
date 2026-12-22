@@ -143,9 +143,17 @@ export component OnboardingPage inherits Rectangle {
                     wrap: word-wrap;
                 }
                 Text {
-                    text: @tr("Accept the request on the page that just opened, then come back here. Sillon never sees your password.");
+                    text: Onboarding.unanswered ? @tr("Nothing has come back from your browser yet: accept the request on its page, or open that page again.") : @tr("Accept the request on the page that just opened, then come back here. Sillon never sees your password.");
                     color: Theme.text-dim;
                     wrap: word-wrap;
+                }
+                if Onboarding.unanswered: Button {
+                    icon: Icons.external-link;
+                    text: @tr("Open the page again");
+                    clicked => {
+                        // The client id has not changed: this only replaces the attempt.
+                        Onboarding.sign-in();
+                    }
                 }
                 Button {
                     look: ButtonLook.quiet;

@@ -93,6 +93,10 @@ impl AccountTokens {
         self.session.read(|tracked| tracked.session.state())
     }
 
+    pub(super) fn awaits_answer(&self) -> bool {
+        self.session.read(|tracked| tracked.session.awaits_answer())
+    }
+
     /// Changes the session, then runs `effects` and tells the new state if it differs, in order.
     pub(super) fn update<R>(&self, change: impl FnOnce(&mut Session, &mut Effects) -> R) -> R {
         self.session.update(|tracked, effects| {

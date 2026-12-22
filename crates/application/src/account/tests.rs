@@ -226,6 +226,28 @@ fn refusing_in_the_browser_goes_back_without_a_message() {
 }
 
 #[test]
+fn an_answer_is_awaited_until_the_browser_brings_one() {
+    let world = World::new();
+    assert!(!world.account.awaits_answer(), "nothing was asked");
+    world.begin();
+    assert!(world.account.awaits_answer());
+    world.outside.redirects.deliver("sillon://callback?code=evil&state=guess");
+    world.outside.jobs.run_all();
+    assert!(world.account.awaits_answer(), "that one answers something else");
+
+    // From its arrival to the profile, there is nothing to ask again.
+    let account = world.account.clone();
+    world.outside.remote.script.during(LibraryCall::Profile, move || {
+        assert!(!account.awaits_answer());
+    });
+    world.approve();
+    assert!(!world.account.awaits_answer());
+    world.outside.jobs.run_all();
+    assert_eq!(world.account.state(), AccountState::SignedIn(sample::user()));
+    assert!(!world.account.awaits_answer());
+}
+
+#[test]
 fn an_error_of_the_authorization_server_is_reported() {
     let world = World::new();
     world.begin();

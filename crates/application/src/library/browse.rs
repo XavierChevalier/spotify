@@ -43,6 +43,7 @@ pub struct ArtistPage {
     pub related: Vec<Artist>,
 }
 
+#[derive(Clone)]
 pub struct BrowsePorts {
     pub catalog: Arc<dyn Catalog>,
     pub insights: Arc<dyn ArtistInsights>,
@@ -54,12 +55,15 @@ pub struct BrowsePorts {
 }
 
 /// Opens the pages of the catalog: the kept version at once, the current one as soon as possible.
+#[derive(Clone)]
 pub struct Browse {
     ports: BrowsePorts,
     albums: Arc<Shelf<AlbumDetail>>,
     artists: Arc<Shelf<ArtistPage>>,
     playlists: Arc<Shelf<PlaylistDetail>>,
     lyrics: Arc<Shelf<Option<Arc<Lyrics>>>>,
+    /// Fetches even what looks fresh.
+    insists: bool,
 }
 
 pub(super) fn playlist_key(id: &PlaylistId) -> String {
@@ -77,37 +81,45 @@ impl Browse {
             artists: Shelf::new(&ports.pages, &ports.jobs),
             playlists: Shelf::new(&ports.pages, &ports.jobs),
             lyrics: Shelf::new(&ports.pages, &ports.jobs),
+            insists: false,
             ports,
         })
     }
 
+    /// The same pages, always fetched: the user asks for the current version, and knows better than
+    /// the age of the kept one.
+    pub fn insisting(&self) -> Arc<Self> {
+        Arc::new(Self { insists: true, ..self.clone() })
+    }
+
     pub fn album(&self, id: &AlbumId, deliver: Delivery<AlbumDetail>) {
-        let (catalog, id) = (Arc::clone(&self.ports.catalog), id.clone());
+        let (catalog, id, insists) = (Arc::clone(&self.ports.catalog), id.clone(), self.insists);
         self.albums.show(
             format!("album:{id}"),
             deliver,
-            |_, age| age < ALBUM_LIMIT,
+            move |_, age| !insists && age < ALBUM_LIMIT,
             move || catalog.album(&id).map(complete),
         );
     }
 
     pub fn artist(self: &Arc<Self>, id: &ArtistId, deliver: Delivery<ArtistPage>) {
-        let (browse, id) = (Arc::clone(self), id.clone());
+        let (browse, id, insists) = (Arc::clone(self), id.clone(), self.insists);
         self.artists.show(
             format!("artist:{id}"),
             deliver,
-            |_, age| age < ARTIST_LIMIT,
+            move |_, age| !insists && age < ARTIST_LIMIT,
             move || browse.fetch_artist(&id),
         );
     }
 
     pub fn playlist(self: &Arc<Self>, id: &PlaylistId, deliver: Delivery<PlaylistDetail>) {
-        let (browse, id) = (Arc::clone(self), id.clone());
+        let (browse, id, insists) = (Arc::clone(self), id.clone(), self.insists);
         let listed = self.ports.library.listed_playlist(&id);
         self.playlists.show(
             playlist_key(&id),
             deliver,
             move |page, age| match listed {
+                _ if insists => false,
                 Some(listed) => listed.snapshot == page.playlist.snapshot,
                 None => age < PLAYLIST_LIMIT,
             },
@@ -117,11 +129,14 @@ impl Browse {
 
     /// `Ok(None)` when the track has no lyrics.
     pub fn lyrics(&self, id: &TrackId, deliver: Delivery<Option<Arc<Lyrics>>>) {
-        let (lyrics, id) = (Arc::clone(&self.ports.lyrics), id.clone());
+        let (lyrics, id, insists) = (Arc::clone(&self.ports.lyrics), id.clone(), self.insists);
         self.lyrics.show(
             format!("lyrics:{id}"),
             deliver,
-            |lyrics, age| age < if lyrics.is_some() { LYRICS_LIMIT } else { NO_LYRICS_LIMIT },
+            move |lyrics, age| {
+                let limit = if lyrics.is_some() { LYRICS_LIMIT } else { NO_LYRICS_LIMIT };
+                !insists && age < limit
+            },
             move || lyrics.lyrics(&id).map(complete),
         );
     }

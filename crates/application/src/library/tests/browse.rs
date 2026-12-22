@@ -86,23 +86,33 @@ fn a_refresh_that_brings_nothing_new_delivers_nothing() {
     assert_eq!(world.catalog.script.calls(CatalogCall::Album), calls);
 }
 
-#[test]
-fn each_kind_of_page_stays_fresh_for_its_own_time() {
-    type Ask = fn(&Arc<Browse>);
-    let cases: [(CatalogCall, Duration, Ask); 5] = [
+type Ask = fn(&Arc<Browse>);
+
+/// What can be asked for, and how long the answer stays fresh.
+fn kinds() -> [(CatalogCall, Duration, Ask); 5] {
+    [
         (CatalogCall::Album, 7 * DAY, |b| b.album(&"one".into(), Arc::new(|_| {}))),
         (CatalogCall::Artist, DAY, |b| b.artist(&"ana".into(), Arc::new(|_| {}))),
         (CatalogCall::Playlist, 5 * MINUTE, |b| b.playlist(&"mix".into(), Arc::new(|_| {}))),
         (CatalogCall::Lyrics, 30 * DAY, |b| b.lyrics(&"sung".into(), Arc::new(|_| {}))),
         (CatalogCall::Lyrics, DAY, |b| b.lyrics(&"instrumental".into(), Arc::new(|_| {}))),
-    ];
-    for (call, limit, ask) in cases {
-        let world = World::new();
-        let browse = world.browse();
-        world.publish_album("a");
-        world.publish_playlist("1", Some("a"));
-        world.catalog.add_artist(ArtistDetail { artist: sample::artist("ana"), albums: vec![] });
-        world.catalog.add_lyrics("sung".into(), Lyrics::unsynced(["la"], "test"));
+    ]
+}
+
+fn world_with_every_kind() -> (World, Arc<Browse>) {
+    let world = World::new();
+    world.publish_album("a");
+    world.publish_playlist("1", Some("a"));
+    world.catalog.add_artist(ArtistDetail { artist: sample::artist("ana"), albums: vec![] });
+    world.catalog.add_lyrics("sung".into(), Lyrics::unsynced(["la"], "test"));
+    let browse = world.browse();
+    (world, browse)
+}
+
+#[test]
+fn each_kind_of_page_stays_fresh_for_its_own_time() {
+    for (call, limit, ask) in kinds() {
+        let (world, browse) = world_with_every_kind();
         let calls_after = |wait: Duration| {
             world.clock.advance(wait);
             ask(&browse);
@@ -112,6 +122,18 @@ fn each_kind_of_page_stays_fresh_for_its_own_time() {
         assert_eq!(calls_after(Duration::ZERO), 1, "{call:?}");
         assert_eq!(calls_after(limit.saturating_sub(MINUTE)), 1, "{call:?} is still fresh");
         assert_eq!(calls_after(MINUTE), 2, "{call:?} is stale");
+    }
+}
+
+#[test]
+fn a_fresh_page_is_fetched_again_when_the_user_insists() {
+    for (call, _, ask) in kinds() {
+        let (world, browse) = world_with_every_kind();
+        for browse in [&browse, &browse, &browse.insisting()] {
+            ask(browse);
+            world.jobs.run_all();
+        }
+        assert_eq!(world.catalog.script.calls(call), 2, "{call:?}");
     }
 }
 
@@ -259,6 +281,21 @@ fn a_playlist_of_the_library_stays_fresh_until_its_snapshot_changes() {
     world.remote.set_playlists(vec![new.playlist.clone()]);
     world.sync().unwrap();
     assert_eq!(ask(), [Ok(old), Ok(new)]);
+}
+
+#[test]
+fn a_playlist_the_listing_believes_current_can_be_brought_up_to_date() {
+    let world = World::new();
+    let browse = world.browse();
+    let old = world.publish_playlist("1", Some("a"));
+    world.remote.set_playlists(vec![old.playlist.clone()]);
+    world.sync().unwrap();
+    open(&world, |deliver| browse.playlist(&"mix".into(), deliver));
+    let new = world.publish_playlist("2", Some("a b"));
+    let pages = open(&world, |deliver| browse.insisting().playlist(&"mix".into(), deliver));
+    assert_eq!(pages, [Ok(old), Ok(new.clone())]);
+    // It is then what everyone sees.
+    assert_eq!(open(&world, |deliver| browse.playlist(&"mix".into(), deliver)), [Ok(new)]);
 }
 
 #[test]

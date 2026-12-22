@@ -53,6 +53,7 @@ pub enum Intent {
     Enqueue(MediaUri),
     /// The end of a paged list came into view.
     LoadMore,
+    /// The user wants the current version of what is in front of them, or to try again.
     Refresh,
 
     // --- Player ---

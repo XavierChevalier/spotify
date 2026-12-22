@@ -3,12 +3,12 @@
 use std::sync::Arc;
 
 use sillon_application::{
-    library::{HomePage, MediaItem},
+    library::{Browse, HomePage, MediaItem},
     ports::{LibraryKind, PortError, PortResult},
 };
 use sillon_domain::MediaUri;
 
-use super::Controller;
+use super::{Controller, sheet::Sheet};
 use crate::{
     BusyState, Route, Tab,
     library::LibraryTab,
@@ -52,10 +52,14 @@ impl Controller {
     }
 
     pub(super) fn load_page(&mut self) {
+        self.load_page_with(&Arc::clone(&self.cases.browse));
+    }
+
+    fn load_page_with(&mut self, browse: &Arc<Browse>) {
         self.visit.0 += 1;
         self.touch(&[Region::Page]);
         let Some(route) = self.navigation.page().cloned() else { return };
-        let (post, visit, browse) = (self.post(), self.visit, &self.cases.browse);
+        let (post, visit) = (self.post(), self.visit);
         match route {
             Route::Album(id) => browse.album(
                 &id,
@@ -201,11 +205,17 @@ impl Controller {
         }
     }
 
-    /// Asks again for what is on screen: pulled down, or "try again".
+    /// Asks again for what is in front of the user: pulled down, or "try again".
     pub(super) fn refresh(&mut self) {
+        if matches!(self.sheet, Some(Sheet::Devices)) {
+            return self.show_devices();
+        }
+        if self.navigation.is_lyrics_open() {
+            return self.load_lyrics(true);
+        }
         match (self.navigation.page(), self.navigation.tab()) {
             (Some(Route::LikedTracks), _) | (None, Tab::Library) => self.sync(),
-            (Some(_), _) => self.load_page(),
+            (Some(_), _) => self.load_page_with(&self.cases.browse.insisting()),
             (None, Tab::Listen) => self.load_home(),
             (None, Tab::Search) if self.search.has_failed() => self.cases.search.more(),
             (None, Tab::Search) => {}

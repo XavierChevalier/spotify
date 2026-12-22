@@ -144,12 +144,15 @@ impl Page {
         }
     }
 
+    /// The page could not be loaded. Content that was shown before stays.
     pub fn fail(&mut self, error: PortError) {
         let busy = match self {
             Self::Collection(page) => &mut page.busy,
             Self::Artist(page) => &mut page.busy,
         };
-        *busy = BusyState::Failed(error);
+        if *busy != BusyState::Ready {
+            *busy = BusyState::Failed(error);
+        }
     }
 }
 

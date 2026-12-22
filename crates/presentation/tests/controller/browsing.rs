@@ -4,7 +4,7 @@ use sillon_application::{
     ports::{ArtistDetail, PlaylistDetail, PortError, TimeRange},
     testing::{CatalogCall, LibraryCall, sample},
 };
-use sillon_domain::{MediaUri, UserRef};
+use sillon_domain::{MediaUri, Playlist, UserRef};
 use sillon_presentation::{
     BusyState, CollectionKind, Intent, LibraryItem, Route, SearchFilter, Subtitle, Tab,
 };
@@ -41,6 +41,39 @@ fn a_page_that_cannot_load_offers_to_try_again() {
     assert_eq!(app.screen().collection.busy, BusyState::Failed(PortError::Offline));
     app.send(Intent::Refresh);
     assert_eq!(app.screen().collection.tracks.len(), 1);
+}
+
+#[test]
+fn a_page_pulled_down_shows_what_changed_elsewhere() {
+    let outside = Outside::default();
+    let old = publish_playlist(&outside, "p", "a");
+    let mut app = App::signed_in(outside);
+    app.send(Intent::Open(Route::Playlist("p".into())));
+    let playlist = Playlist { snapshot: "later".into(), ..old };
+    let tracks = Some(sample::tracks("a b"));
+    app.outside.catalog.add_playlist(PlaylistDetail { playlist, tracks });
+    app.send(Intent::Refresh);
+    assert_eq!(titles(&app.screen().collection.tracks), ["Track a", "Track b"]);
+
+    app.outside.catalog.script.fail(CatalogCall::Playlist, PortError::Offline);
+    app.send(Intent::Refresh);
+    let page = app.screen().collection;
+    assert_eq!((page.busy, page.tracks.len()), (BusyState::Ready, 2), "nothing is lost offline");
+}
+
+#[test]
+fn a_page_that_was_not_kept_stays_when_it_is_pulled_down_offline() {
+    let outside = Outside::default();
+    let detail = ArtistDetail { artist: sample::artist("ana"), albums: vec![sample::album("x")] };
+    outside.catalog.add_artist(detail);
+    let script = &outside.catalog.script;
+    script.fail_once(CatalogCall::RelatedArtists, PortError::Offline);
+    let mut app = App::signed_in(outside);
+    app.send(Intent::Open(Route::Artist("ana".into())));
+    app.outside.catalog.script.fail(CatalogCall::Artist, PortError::Offline);
+    app.send(Intent::Refresh);
+    let page = app.screen().artist;
+    assert_eq!((page.busy, page.albums.len()), (BusyState::Ready, 1));
 }
 
 #[test]

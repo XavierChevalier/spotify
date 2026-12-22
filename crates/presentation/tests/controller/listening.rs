@@ -2,11 +2,13 @@ use std::time::Duration;
 
 use sillon_application::{
     Notice, PlaybackStatus,
-    ports::MediaCommand,
-    testing::{FakeRemote, sample},
+    ports::{MediaCommand, PortError},
+    testing::{CatalogCall, FakeRemote, sample},
 };
 use sillon_domain::{LyricLine, Lyrics, MediaUri};
-use sillon_presentation::{Intent, ItemAction, Origin, Route, SheetView, Tab, TrackState};
+use sillon_presentation::{
+    BusyState, Intent, ItemAction, Origin, Route, SheetView, Tab, TrackState,
+};
 
 use crate::harness::{App, Outside, publish_album, publish_playlist, titles};
 
@@ -195,6 +197,21 @@ fn a_track_without_lyrics_does_not_offer_them() {
 }
 
 #[test]
+fn lyrics_that_failed_can_be_tried_again_where_they_are() {
+    let mut app = on_speaker("a b");
+    app.outside.catalog.add_lyrics("b".into(), Lyrics::unsynced(["la"], "Test"));
+    app.send(Intent::PlayRow(0));
+    app.send(Intent::SetPlayerOpen(true));
+    app.send(Intent::SetLyricsOpen(true));
+    app.outside.catalog.script.fail_once(CatalogCall::Lyrics, PortError::Offline);
+    app.send(Intent::Next);
+    assert_eq!(app.screen().lyrics.busy, BusyState::Failed(PortError::Offline));
+    app.send(Intent::Refresh);
+    let lyrics = app.screen().lyrics;
+    assert_eq!((lyrics.busy, &*lyrics.lines), (BusyState::Ready, &["la".into()][..]));
+}
+
+#[test]
 fn the_heart_of_the_notification_likes_the_current_track() {
     let mut app = in_app("a");
     app.send(Intent::PlayRow(0));
@@ -244,6 +261,17 @@ fn devices_are_listed_with_sillon_when_it_can_play() {
     assert!(app.screen().devices.devices[0].active);
     app.send(Intent::PlayHere);
     assert_eq!(app.screen().devices.here, Some(true));
+}
+
+#[test]
+fn devices_that_failed_can_be_tried_again_in_their_sheet() {
+    let mut app = App::signed_in(Outside::default());
+    app.outside.speakers.fail_next(PortError::Offline);
+    app.send(Intent::ShowDevices);
+    assert_eq!(app.screen().devices.busy, BusyState::Failed(PortError::Offline));
+    app.send(Intent::Refresh);
+    assert_eq!(app.sheet(), SheetView::Devices);
+    assert_eq!(app.screen().devices.devices.len(), 1);
 }
 
 #[test]

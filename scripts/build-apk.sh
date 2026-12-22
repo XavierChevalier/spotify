@@ -14,6 +14,11 @@ abis=("$@")
 : "${ANDROID_HOME:?set ANDROID_HOME to the Android SDK}"
 : "${ANDROID_NDK_HOME:?set ANDROID_NDK_HOME to the Android NDK}"
 
+# cargo-ndk announces the oldest supported Android. Without this, Slint would compile its Java
+# helper against that one, which is rarely installed, instead of the one the app targets.
+export ANDROID_JAR="$ANDROID_HOME/platforms/android-36/android.jar"
+[ -f "$ANDROID_JAR" ] || { echo "missing: $ANDROID_JAR" >&2; exit 1; }
+
 case "$variant" in
     debug) profile=() task=assembleDebug ;;
     release) profile=(--release) task=assembleRelease ;;

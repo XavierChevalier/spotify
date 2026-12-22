@@ -88,7 +88,10 @@ impl Redirects {
     /// Called by the platform with every `sillon://` address it opens. Returns whether this one
     /// ended an authorization; any other is ignored, since any application can send one.
     pub fn deliver(&self, url: Secret) -> bool {
-        let query = url.expose().strip_prefix(ACCOUNT_REDIRECT_URI).and_then(query_of);
+        let query = url.expose().strip_prefix(ACCOUNT_REDIRECT_URI).and_then(|rest| {
+            // The service writes `sillon://callback/?code=…` for the address without a slash.
+            query_of(rest.strip_prefix('/').unwrap_or(rest))
+        });
         if !query.is_some_and(ends_authorization) {
             return false;
         }

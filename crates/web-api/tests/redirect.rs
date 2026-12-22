@@ -231,6 +231,8 @@ fn addresses_that_are_not_the_redirect_are_ignored() {
         "sillon://callback?code=c",
         "sillon://callback?state=s",
         "sillon://callback.test?code=c&state=s",
+        "sillon://callback/other?code=c&state=s",
+        "sillon://callback//?code=c&state=s",
         "sillon://other?code=c&state=s",
         "https://callback?code=c&state=s",
     ] {
@@ -256,4 +258,19 @@ fn the_platform_delivers_nothing_when_nobody_waits_for_it() {
     // The browser is still waited for.
     get(&address, "/login?code=c&state=s");
     received(&receiver);
+}
+
+#[test]
+fn the_account_redirect_is_recognized_with_or_without_a_slash() {
+    for url in [
+        "sillon://callback?code=c&state=s",
+        "sillon://callback/?code=c&state=s",
+        "sillon://callback/?error=access_denied&state=s",
+        "sillon://callback/?state=s&code=c#",
+    ] {
+        let redirects = Redirects::with(0, LONG);
+        let receiver = listen(&redirects, &account());
+        assert!(redirects.deliver(Secret::new(url)), "{url} was ignored");
+        assert_eq!(received(&receiver), url);
+    }
 }

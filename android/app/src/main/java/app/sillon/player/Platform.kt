@@ -48,7 +48,17 @@ class Platform(private val activity: Activity) {
 
     fun utcOffsetSeconds(): Int = TimeZone.getDefault().getOffset(System.currentTimeMillis()) / 1000
 
-    fun openUrl(url: String): Boolean = start(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+    /**
+     * Opens a page in a browser, even when another app claims its address: the official player does
+     * so for the page where the user authorizes Sillon, and shows nothing.
+     */
+    fun openUrl(url: String): Boolean {
+        val anyPage = Intent(Intent.ACTION_VIEW, Uri.fromParts("https", "", null))
+        val page = Intent(Intent.ACTION_VIEW, Uri.parse(url))
+        // The app is chosen for the selector, which only browsers accept, then given the page.
+        page.selector = anyPage.addCategory(Intent.CATEGORY_BROWSABLE)
+        return start(page)
+    }
 
     /** Opens the official player so that it can be driven remotely. */
     fun launchPlayerApp(): Boolean {

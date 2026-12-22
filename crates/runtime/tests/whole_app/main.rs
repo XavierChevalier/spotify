@@ -118,7 +118,7 @@ impl App {
         let page = wait_for("the browser", || phone.browser.opened().last().cloned());
         let query: HashMap<_, _> =
             page.split(['?', '&']).filter_map(|pair| pair.split_once('=')).collect();
-        let redirect = format!("sillon://callback?code=code&state={}", query["state"]);
+        let redirect = format!("sillon://callback/?code=code&state={}", query["state"]);
         assert!(self.mailbox.deliver_redirect(redirect));
         self.wait_until("where to play", |shown| shown.onboarding.step == OnboardingStep::Playback);
         self.mailbox.send(Intent::Change(SettingChange::Mode(PlaybackMode::Remote)));

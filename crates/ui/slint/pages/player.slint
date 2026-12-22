@@ -105,21 +105,56 @@ export component PlayerPage inherits Rectangle {
             }
         }
 
-        // Artwork: swipe sideways to change track.
+        // Artwork: swipe sideways to change track, down to close like everywhere else on the page.
         Rectangle {
             vertical-stretch: 1;
             min-height: root.art-size;
             gesture := SwipeGestureHandler {
                 handle-swipe-left: true;
                 handle-swipe-right: true;
+                handle-swipe-down: true;
+                // The first move decides of the direction, for the whole gesture.
+                property <bool> decided;
+                property <bool> closing;
+                // On the screen: the page moves with the finger.
+                property <length> start;
+                function distance() -> length {
+                    return self.absolute-position.y + self.current-position.y - self.start;
+                }
+                function finish() {
+                    self.decided = false;
+                    self.closing = false;
+                }
+                moved => {
+                    if self.swiping && !self.decided {
+                        self.decided = true;
+                        self.closing = abs(self.current-position.y - self.pressed-position.y) > abs(self.current-position.x - self.pressed-position.x);
+                        self.start = self.absolute-position.y + self.pressed-position.y;
+                        if self.closing {
+                            root.drag-started();
+                        }
+                    }
+                    if self.closing {
+                        root.dragged(self.distance());
+                    }
+                }
                 swiped => {
-                    if self.current-position.x - self.pressed-position.x < -root.width * 0.18 {
+                    if self.closing {
+                        root.drag-ended(self.distance());
+                    } else if self.current-position.x - self.pressed-position.x < -root.width * 0.18 {
                         Player.next();
                     } else if self.current-position.x - self.pressed-position.x > root.width * 0.18 {
                         Player.previous();
                     }
+                    self.finish();
                 }
-                property <length> offset: self.swiping ? self.current-position.x - self.pressed-position.x : 0px;
+                cancelled => {
+                    if self.closing {
+                        root.drag-ended(0px);
+                    }
+                    self.finish();
+                }
+                property <length> offset: self.swiping && !self.closing ? self.current-position.x - self.pressed-position.x : 0px;
                 animate offset {
                     duration: self.swiping ? 0ms : Theme.state;
                     easing: Motion.curve;

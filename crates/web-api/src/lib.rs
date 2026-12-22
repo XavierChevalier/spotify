@@ -21,6 +21,7 @@ mod retry;
 
 pub use client::{API_URL, ApiClient};
 pub use oauth::{
-    ACCOUNT_REDIRECT_URI, ACCOUNTS_URL, Accounts, IN_APP_CLIENT_ID, IN_APP_REDIRECT_URI, is_valid_client_id,
+    ACCOUNT_REDIRECT_URI, ACCOUNTS_URL, Accounts, IN_APP_CLIENT_ID, IN_APP_REDIRECT_URI,
+    is_valid_client_id,
 };
 pub use redirect::Redirects;

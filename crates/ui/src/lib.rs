@@ -7,6 +7,7 @@
 mod actions;
 mod convert;
 mod covers;
+mod language;
 mod render;
 mod tint;
 
@@ -29,17 +30,21 @@ pub use generated::AppWindow;
 pub type Dispatch = Rc<dyn Fn(Intent)>;
 
 /// The window and what keeps it alive. Lives on the UI thread.
+#[expect(missing_debug_implementations, reason = "the generated window has none")]
 pub struct Ui {
     window: AppWindow,
 }
 
 impl Ui {
     /// Creates the window on the platform already chosen with `slint::platform::set_platform`.
+    /// `system_language` is a BCP 47 tag such as `fr-CA`.
     pub fn new(
         dispatch: Dispatch,
         artwork: Arc<dyn ArtworkSource>,
+        system_language: &str,
     ) -> Result<Self, slint::PlatformError> {
         let window = AppWindow::new()?;
+        language::follow_system(system_language);
         covers::install(&window, artwork);
         actions::connect(&window, &dispatch);
         Ok(Self { window })

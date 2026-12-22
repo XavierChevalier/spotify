@@ -9,11 +9,7 @@ use std::{
     time::Duration,
 };
 
-use jni::{
-    InitArgsBuilder, JNIVersion, JavaVM, jni_sig, jni_str,
-    objects::JString,
-    refs::Global,
-};
+use jni::{InitArgsBuilder, JNIVersion, JavaVM, jni_sig, jni_str, objects::JString, refs::Global};
 use sillon::system::{Platform, System, SystemMediaSession};
 use sillon_application::ports::{
     ArtworkFiles, BrowserLauncher, MediaSession, MediaSessionState, PlayerAppLauncher, PortError,
@@ -61,7 +57,12 @@ impl Fixture {
     fn journal(&self) -> String {
         vm().attach_current_thread(|env| -> jni::errors::Result<_> {
             let text = env
-                .call_method(&self.double, jni_str!("journal"), jni_sig!(() -> java.lang.String), &[])?
+                .call_method(
+                    &self.double,
+                    jni_str!("journal"),
+                    jni_sig!(() -> java.lang.String),
+                    &[],
+                )?
                 .l()?;
             env.cast_local::<JString<'_>>(text)?.try_to_string(env)
         })

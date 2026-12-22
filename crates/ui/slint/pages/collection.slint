@@ -3,7 +3,7 @@ import { Icons } from "../icons.slint";
 import { Collection, CollectionKind, Items, Player, PlayState, Shell } from "../state.slint";
 import { Problem } from "../types.slint";
 import { Icon, IconButton, Pressable } from "../components/controls.slint";
-import { BusyArea, PageBar, TrackList } from "../components/layout.slint";
+import { BusyArea, EmptyNote, PageBar, TrackList } from "../components/layout.slint";
 import { Cover, Covers } from "../components/media.slint";
 import { Words } from "../components/words.slint";
 
@@ -170,6 +170,14 @@ export component CollectionPage inherits Rectangle {
                 wrap: word-wrap;
             }
         }
+    }
+
+    if Collection.track-count == 0 && !Collection.hidden-content && !Collection.busy.loading && Collection.busy.problem == Problem.none: EmptyNote {
+        x: Theme.gap-xxl;
+        y: root.height / 2;
+        width: root.width - 2 * Theme.gap-xxl;
+        height: root.height / 2 - Theme.dock-height;
+        text: @tr("No tracks yet.");
     }
 
     if Collection.busy.loading || Collection.busy.problem != Problem.none: BusyArea {

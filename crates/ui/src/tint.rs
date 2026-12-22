@@ -18,7 +18,8 @@ pub fn of(pixels: &[Rgba8Pixel]) -> Color {
         let darkest = rgb.iter().copied().fold(255.0, f32::min);
         let saturation = if brightest > 0.0 { (brightest - darkest) / brightest } else { 0.0 };
         // Near black says nothing about the color of an artwork.
-        let weight = (0.05 + saturation * saturation) * (brightest / 255.0) * f32::from(pixel.a) / 255.0;
+        let weight =
+            (0.05 + saturation * saturation) * (brightest / 255.0) * f32::from(pixel.a) / 255.0;
         for (sum, channel) in sum.iter_mut().zip(rgb) {
             *sum += channel * weight;
         }
@@ -54,7 +55,9 @@ mod tests {
             let value = f64::from(channel) / 255.0;
             if value <= 0.04045 { value / 12.92 } else { ((value + 0.055) / 1.055).powf(2.4) }
         };
-        0.2126 * linear(color.red()) + 0.7152 * linear(color.green()) + 0.0722 * linear(color.blue())
+        0.2126 * linear(color.red())
+            + 0.7152 * linear(color.green())
+            + 0.0722 * linear(color.blue())
     }
 
     #[test]

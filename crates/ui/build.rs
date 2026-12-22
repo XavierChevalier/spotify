@@ -1,7 +1,10 @@
 use slint_build::{CompilerConfiguration, DefaultTranslationContext, EmbedResourcesKind};
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
+    // Lets the tests find elements by name. Shipped builds do without: it makes them larger.
+    let development = std::env::var("PROFILE").is_ok_and(|profile| profile == "debug");
     let config = CompilerConfiguration::new()
+        .with_debug_info(development)
         .with_style("fluent-dark".into())
         .with_edition((1, 19))
         .embed_resources(EmbedResourcesKind::EmbedFiles)

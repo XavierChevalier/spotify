@@ -14,6 +14,8 @@ object NativeBridge {
     external fun onRedirect(url: String)
 
     external fun onConnectivity(online: Boolean)
+
+    external fun onBack()
 }
 
 /** Mirrors `MediaCommand` in Rust. The codes are the contract between the two sides. */

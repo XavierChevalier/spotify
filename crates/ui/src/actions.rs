@@ -87,9 +87,9 @@ fn items(window: &AppWindow, to: &Dispatch) {
     let items = Items::get(window);
     // A track shown as a card has no page: tapping it plays it.
     items.on_open(map(to, |address: SharedString| {
-        route(&address).map(Intent::Open).or_else(|| {
-            uri(&address).map(|uri| Intent::PlayAll { uri: Some(uri), shuffled: None })
-        })
+        route(&address)
+            .map(Intent::Open)
+            .or_else(|| uri(&address).map(|uri| Intent::PlayAll { uri: Some(uri), shuffled: None }))
     }));
     items.on_show_actions(map(to, |text| uri(&text).map(Intent::ShowActions)));
     items.on_play_row(map(to, |row| index(row).map(Intent::PlayRow)));
@@ -160,7 +160,8 @@ fn queue_and_lyrics(window: &AppWindow, to: &Dispatch) {
         move |line| {
             let Some(window) = window.upgrade() else { return };
             let starts = Lyrics::get(&window).get_starts();
-            if let Some(start) = index(line).and_then(|line| slint::Model::row_data(&starts, line)) {
+            if let Some(start) = index(line).and_then(|line| slint::Model::row_data(&starts, line))
+            {
                 dispatch(Intent::SeekTo(Duration::from_millis(start.try_into().unwrap_or(0))));
             }
         }
@@ -186,7 +187,8 @@ fn library(window: &AppWindow, to: &Dispatch) {
     }));
     library.on_set_sort(map(to, |sort| Some(Intent::SetLibrarySort(convert::library_sort(sort)))));
     library.on_set_grid(map(to, |grid| Some(Intent::SetLibraryGrid(grid))));
-    library.on_query_changed(map(to, |text: SharedString| Some(Intent::FilterLibrary(text.into()))));
+    library
+        .on_query_changed(map(to, |text: SharedString| Some(Intent::FilterLibrary(text.into()))));
     library.on_create_playlist(send(to, Intent::ShowCreatePlaylist));
     Collection::get(window)
         .on_filter_changed(map(to, |text: SharedString| Some(Intent::FilterPage(text.into()))));

@@ -18,6 +18,9 @@ jni = "0.22.4"
 log = { workspace = true }
 
 [target.'cfg(target_os = "android")'.dependencies]
+parking_lot = { workspace = true }
+sillon-audio = { workspace = true, features = ["device"] }
+sillon-presentation = { workspace = true }
 sillon-runtime = { workspace = true }
 sillon-ui = { workspace = true }
 slint = { workspace = true, features = ["backend-android-activity-06"] }

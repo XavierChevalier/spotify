@@ -23,6 +23,10 @@ class MainActivity : NativeActivity() {
         deliverRedirect(intent)
     }
 
+    /** Reached when nothing in the interface used the back key. Rust knows which page to close. */
+    @Deprecated("Replaced by OnBackInvokedCallback, which bypasses the native input queue")
+    override fun onBackPressed() = NativeBridge.onBack()
+
     override fun onDestroy() {
         platform.release()
         super.onDestroy()

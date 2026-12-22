@@ -553,3 +553,9 @@ msgstr "Sillon, sur ce téléphone"
 
 msgid "The cache is empty."
 msgstr "Le cache est vide."
+
+msgid "What you listen to will show up here."
+msgstr "Ce que vous écoutez apparaîtra ici."
+
+msgid "No tracks yet."
+msgstr "Pas encore de titres."

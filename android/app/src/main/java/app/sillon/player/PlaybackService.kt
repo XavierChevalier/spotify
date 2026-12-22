@@ -94,15 +94,22 @@ class PlaybackService : Service() {
         intent?.getIntExtra(EXTRA_COMMAND, NO_COMMAND)?.let { code ->
             Command.entries.firstOrNull { it.code == code }?.send()
         }
-        pending?.let(::show)
+        starting = false
+        val state = pending
+        if (state != null) {
+            show(state)
+        } else {
+            // Ended before it could start. The system still wants the notification it was promised:
+            // without it, the whole app crashes.
+            startForeground(notification(NOTHING))
+            stopSelf()
+        }
         // Without the Rust side there is nothing to resume: never restart alone.
         return START_NOT_STICKY
     }
 
-    /** The app was swiped away: keep playing, or leave when paused. */
-    override fun onTaskRemoved(rootIntent: Intent?) {
-        if (pending?.playing != true) stopSelf()
-    }
+    /** The app was swiped away. Its native side ends with the window, and the music with it. */
+    override fun onTaskRemoved(rootIntent: Intent?) = stopSelf()
 
     override fun onDestroy() {
         running = null
@@ -138,15 +145,18 @@ class PlaybackService : Service() {
                     if (state.playing) 1f else 0f,
                 ).build(),
         )
-        val notification = notification(state)
+        startForeground(notification(state))
+        setPlaying(state.playing)
+        // Paused: the notification stays but can be dismissed, and the process can be reclaimed.
+        if (!state.playing) stopForeground(STOP_FOREGROUND_DETACH)
+    }
+
+    private fun startForeground(notification: Notification) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             startForeground(NOTIFICATION, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK)
         } else {
             startForeground(NOTIFICATION, notification)
         }
-        setPlaying(state.playing)
-        // Paused: the notification stays but can be dismissed, and the process can be reclaimed.
-        if (!state.playing) stopForeground(STOP_FOREGROUND_DETACH)
     }
 
     private fun setPlaying(playing: Boolean) {
@@ -279,20 +289,27 @@ class PlaybackService : Service() {
         private var running: PlaybackService? = null
         private var pending: NowPlaying? = null
 
+        /** Asked to start, and not there yet. */
+        private var starting = false
+        private val NOTHING = NowPlaying("", "", "", null, 0, 0, playing = false, liked = false)
+
         fun publish(context: Context, state: NowPlaying) {
             pending = state
             val service = running
             when {
                 service != null -> service.show(state)
                 // Paused before anything was shown: no notification out of nowhere.
-                state.playing ->
+                state.playing && !starting -> {
+                    starting = true
                     context.startForegroundService(Intent(context, PlaybackService::class.java))
+                }
             }
         }
 
         fun end(context: Context) {
             pending = null
-            context.stopService(Intent(context, PlaybackService::class.java))
+            // Still starting: it stops by itself once it has kept its promise to the system.
+            if (!starting) context.stopService(Intent(context, PlaybackService::class.java))
         }
     }
 }

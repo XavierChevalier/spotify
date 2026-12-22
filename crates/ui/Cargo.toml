@@ -24,6 +24,16 @@ i-slint-backend-testing = { workspace = true }
 sillon-application = { workspace = true, features = ["testing"] }
 criterion = { workspace = true }
 proptest = { workspace = true }
+libtest-mimic = "0.8"
+
+# One process, one thread: see `tests/window/main.rs`.
+[[test]]
+name = "window"
+harness = false
+
+[[bench]]
+name = "window"
+harness = false
 
 # The code Slint generates is inlined in this crate and allows itself `unsafe`, which `forbid` does
 # not let it do. Everything else about lints matches the workspace.

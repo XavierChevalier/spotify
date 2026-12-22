@@ -3,16 +3,17 @@
 #   scripts/check.sh          all steps
 #   scripts/check.sh lint     format and clippy only
 #   scripts/check.sh test     tests only, visual regression included
+# Needs a JDK: the Android ports are tested against a real JVM.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
 lint() {
     cargo fmt --all --check
-    cargo clippy --workspace --exclude sillon-android --all-targets --locked -- -D warnings
+    cargo clippy --workspace --all-targets --all-features --locked -- -D warnings
 }
 
 run_tests() {
-    cargo test --workspace --exclude sillon-android --locked
+    cargo test --workspace --locked
 }
 
 case "${1:-all}" in

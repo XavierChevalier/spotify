@@ -85,9 +85,18 @@ export component AppWindow inherits Window {
         easing: Motion.curve;
     }
 
+    // They change with the orientation, and are only known once the window shows.
+    private property <length> inset-top: root.safe-area-insets.top;
+    private property <length> inset-bottom: root.safe-area-insets.bottom;
+    changed inset-top => {
+        Theme.inset-top = root.inset-top;
+    }
+    changed inset-bottom => {
+        Theme.inset-bottom = root.inset-bottom;
+    }
     init => {
-        Theme.inset-top = root.safe-area-insets.top;
-        Theme.inset-bottom = root.safe-area-insets.bottom;
+        Theme.inset-top = root.inset-top;
+        Theme.inset-bottom = root.inset-bottom;
     }
 
     function release(opened: bool, far-enough: bool) {

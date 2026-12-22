@@ -95,6 +95,15 @@ export component BusyArea inherits Rectangle {
     }
 }
 
+// Says why a region is empty when nothing is wrong.
+export component EmptyNote inherits Text {
+    color: Theme.text-dim;
+    font-size: Theme.body;
+    horizontal-alignment: center;
+    vertical-alignment: center;
+    wrap: word-wrap;
+}
+
 // Bar of a page opened on top of a tab. The title appears once the header has scrolled away.
 export component PageBar inherits Rectangle {
     in property <string> title;

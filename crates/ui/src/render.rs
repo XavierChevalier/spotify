@@ -6,7 +6,7 @@ use slint::Global;
 
 use crate::{
     convert::{self, art, busy, card, cards, int, model, text},
-    generated as ui,
+    generated as ui, language,
 };
 
 pub fn apply(window: &ui::AppWindow, update: ViewUpdate) {
@@ -275,6 +275,7 @@ fn settings(window: &ui::AppWindow, view: &view::SettingsView) {
     settings.set_bands(model(view.equalizer.gains_db()));
     settings.set_preset(convert::preset_to_ui(view.preset));
     settings.set_language(convert::language_to_ui(view.language));
+    language::select(view.language);
     settings.set_cache_limit_mb(int(view.cache_limit_mb));
     settings.set_version(text(view.version));
 }

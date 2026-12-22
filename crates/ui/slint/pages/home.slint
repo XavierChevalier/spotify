@@ -1,10 +1,10 @@
 import { Theme } from "../tokens.slint";
 import { Icons } from "../icons.slint";
 import { Home, Items, Section, SectionKind, Shell } from "../state.slint";
-import { Card } from "../types.slint";
+import { Card, Problem } from "../types.slint";
 import { CardTile, Cover } from "../components/media.slint";
 import { IconButton, Pressable } from "../components/controls.slint";
-import { SectionHeading } from "../components/layout.slint";
+import { BusyArea, EmptyNote, SectionHeading } from "../components/layout.slint";
 
 component ResumeTile inherits Rectangle {
     in property <Card> card;
@@ -69,7 +69,23 @@ export component HomePage inherits Rectangle {
         return @tr("Worth another listen");
     }
 
+    if Home.sections.length == 0: Rectangle {
+        y: Theme.inset-top + 72px;
+        height: root.height - self.y - Theme.dock-height;
+        if Home.busy.loading || Home.busy.problem != Problem.none: BusyArea {
+            busy: Home.busy;
+        }
+        if !Home.busy.loading && Home.busy.problem == Problem.none: EmptyNote {
+            x: Theme.gap-xxl;
+            width: parent.width - 2 * Theme.gap-xxl;
+            text: @tr("What you listen to will show up here.");
+        }
+    }
+
     Flickable {
+        // Nothing to scroll: what is behind must stay reachable.
+        height: Home.sections.length == 0 ? Theme.inset-top + 72px : root.height;
+        y: 0;
         content-height: content.preferred-height;
         content := VerticalLayout {
             padding-top: Theme.inset-top + Theme.gap-m;

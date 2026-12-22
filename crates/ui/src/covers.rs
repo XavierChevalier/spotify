@@ -12,9 +12,7 @@ use std::{
 };
 
 use sillon_application::ports::ArtworkSource;
-use slint::{
-    Color, ComponentHandle, Global, Image, Rgba8Pixel, SharedPixelBuffer, SharedString,
-};
+use slint::{Color, ComponentHandle, Global, Image, Rgba8Pixel, SharedPixelBuffer, SharedString};
 
 use crate::{
     generated::{AppWindow, Covers},

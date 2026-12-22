@@ -25,6 +25,7 @@ mod java {
             fn files_path() -> JString,
             fn cache_path() -> JString,
             fn language_tag() -> JString,
+            fn animations_enabled() -> jboolean,
             fn utc_offset_seconds() -> jint,
             fn open_url(url: JString) -> jboolean,
             fn launch_player_app() -> jboolean,
@@ -88,6 +89,11 @@ impl System {
     /// BCP 47 tag of the system language, such as `fr-CA`.
     pub fn language_tag(&self) -> PortResult<String> {
         self.call(|env, platform| platform.language_tag(env)?.try_to_string(env))
+    }
+
+    /// `false` when the user removed animations in the system settings.
+    pub fn animations_enabled(&self) -> PortResult<bool> {
+        self.call(|env, platform| platform.animations_enabled(env))
     }
 
     pub fn utc_offset_seconds(&self) -> PortResult<i32> {

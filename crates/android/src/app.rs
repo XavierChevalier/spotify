@@ -62,6 +62,7 @@ fn run(
     let language = system.language_tag().unwrap_or_default();
     let dispatch: Dispatch = Rc::new(move |intent| user.send(intent));
     let ui = Ui::new(&dispatch, core.artwork(), &language)?;
+    ui.reduce_motion(!system.animations_enabled().unwrap_or(true));
     let phone = system.clone();
     let view = ui.view(move || {
         if let Err(error) = phone.leave() {

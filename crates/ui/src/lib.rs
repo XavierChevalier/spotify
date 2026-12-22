@@ -54,6 +54,11 @@ impl Ui {
         &self.window
     }
 
+    /// Follows the system setting of people who asked for no animation.
+    pub fn reduce_motion(&self, reduced: bool) {
+        self.window.global::<generated::Theme<'_>>().set_reduced_motion(reduced);
+    }
+
     /// Draws one update. On the UI thread.
     pub fn draw(&self, update: ViewUpdate) {
         render::apply(&self.window, update);

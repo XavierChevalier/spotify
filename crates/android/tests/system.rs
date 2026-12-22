@@ -143,6 +143,7 @@ fn a_java_exception_becomes_an_error_and_later_calls_still_work() {
     let system = Fixture::new().system;
     assert!(matches!(system.leave(), Err(PortError::Protocol(_))));
     assert_eq!(system.language_tag(), Ok("fr-CA".into()));
+    assert_eq!(system.animations_enabled(), Ok(false));
     assert_eq!(system.utc_offset_seconds(), Ok(-18_000));
 }
 

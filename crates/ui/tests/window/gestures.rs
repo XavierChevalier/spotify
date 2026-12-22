@@ -17,6 +17,10 @@ pub const ALL: &[(&str, Test)] = &[
     ("tapping_a_card_opens_its_page", tapping_a_card_opens_its_page),
     ("tabs_and_the_mini_player_answer", tabs_and_the_mini_player_answer),
     ("the_player_follows_the_finger", the_player_follows_the_finger),
+    (
+        "without_animations_everything_is_in_place_at_once",
+        without_animations_everything_is_in_place_at_once,
+    ),
     ("a_short_drag_does_not_close_the_player", a_short_drag_does_not_close_the_player),
     ("swiping_the_artwork_changes_track", swiping_the_artwork_changes_track),
     ("seeking_happens_when_the_finger_leaves", seeking_happens_when_the_finger_leaves),
@@ -106,6 +110,16 @@ fn the_player_follows_the_finger(stage: &mut Stage) {
         assert_eq!(stage.intents(), [Intent::SetPlayerOpen(false)], "from {place}");
         stage.settle();
     }
+}
+
+fn without_animations_everything_is_in_place_at_once(stage: &mut Stage) {
+    home(stage);
+    stage.ui().reduce_motion(true);
+    stage.draw(ViewUpdate::Shell(ShellView { player_open: true, ..shell() }));
+    stage.wait(Duration::from_millis(16));
+    let early = stage.center_of("Close the player");
+    stage.settle();
+    assert_eq!(early, stage.center_of("Close the player"));
 }
 
 fn a_short_drag_does_not_close_the_player(stage: &mut Stage) {

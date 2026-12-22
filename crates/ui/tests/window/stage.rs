@@ -58,6 +58,10 @@ impl Stage {
         stage
     }
 
+    pub fn ui(&self) -> &Ui {
+        &self.ui
+    }
+
     pub fn draw(&self, update: ViewUpdate) {
         self.ui.draw(update);
     }

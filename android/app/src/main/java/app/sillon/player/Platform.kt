@@ -1,6 +1,7 @@
 package app.sillon.player
 
 import android.Manifest
+import android.animation.ValueAnimator
 import android.app.Activity
 import android.content.ActivityNotFoundException
 import android.content.Intent
@@ -41,6 +42,9 @@ class Platform(private val activity: Activity) {
     fun cachePath(): String = activity.cacheDir.absolutePath
 
     fun languageTag(): String = Locale.getDefault().toLanguageTag()
+
+    /** False when the user removed animations in the system settings. */
+    fun animationsEnabled(): Boolean = ValueAnimator.areAnimatorsEnabled()
 
     fun utcOffsetSeconds(): Int = TimeZone.getDefault().getOffset(System.currentTimeMillis()) / 1000
 

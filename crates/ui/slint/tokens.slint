@@ -39,9 +39,11 @@ export global Theme {
 
     out property <length> touch: 48px;
 
-    out property <duration> press: 120ms;
-    out property <duration> state: 220ms;
-    out property <duration> screen: 340ms;
+    // Set for people who removed animations from their phone: changes are then immediate.
+    in property <bool> reduced-motion;
+    out property <duration> press: self.reduced-motion ? 0ms : 120ms;
+    out property <duration> state: self.reduced-motion ? 0ms : 220ms;
+    out property <duration> screen: self.reduced-motion ? 0ms : 340ms;
 
     // Room taken by the system bars. Set once by the app window.
     in-out property <length> inset-top;

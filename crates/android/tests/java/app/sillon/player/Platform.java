@@ -13,6 +13,7 @@ public final class Platform {
     public String cachePath() { return "/data/cache"; }
 
     public String languageTag() { return "fr-CA"; }
+    public boolean animationsEnabled() { return false; }
 
     public int utcOffsetSeconds() { return -18000; }
 

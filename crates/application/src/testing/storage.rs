@@ -1,9 +1,11 @@
 //! In-memory storage. Everything survives as long as the value does, and can fail on demand.
 
-use std::{collections::HashMap, sync::Arc};
+use std::{collections::HashMap, iter, sync::Arc};
 
 use parking_lot::Mutex;
-use sillon_domain::{Album, Artist, MediaUri, Playlist, Track, match_quality, normalize};
+use sillon_domain::{
+    Album, Artist, ArtistRef, MatchQuality, MediaUri, Playlist, Track, match_quality, normalize,
+};
 
 use crate::ports::{
     LibraryCache, PageCache, PortError, PortResult, SearchResults, Secret, SecretStore, StateStore,
@@ -190,24 +192,30 @@ fn put_first<T: Clone>(items: &mut Vec<T>, item: &T, same: impl Fn(&T) -> bool) 
     items.insert(0, item.clone());
 }
 
-/// Items whose text matches, best first; equal matches keep the listing order.
+/// Items whose names match, best first; equal matches keep the listing order.
 fn ranked<T: Clone>(
     items: &[T],
     query: &str,
     limit: usize,
-    text: impl Fn(&T) -> (Arc<str>, String),
+    names: impl Fn(&T) -> Vec<Arc<str>>,
 ) -> Vec<T> {
     let mut found: Vec<_> = items
         .iter()
         .filter_map(|item| {
-            let (name, everything) = text(item);
-            let by_name = match_quality(query, &normalize(&name));
-            let quality = by_name.or_else(|| match_quality(query, &normalize(&everything)))?;
-            Some((by_name.is_some(), quality, item))
+            let names: Vec<_> = names(item).iter().map(|name| normalize(name)).collect();
+            let in_one_name = names.iter().filter_map(|name| match_quality(query, name)).max();
+            // The words can also be spread over several names: title and artist, typically.
+            let quality = in_one_name
+                .or_else(|| match_quality(query, &names.join(" ")).map(|_| MatchQuality::Words))?;
+            Some((quality, item))
         })
         .collect();
-    found.sort_by_key(|(by_name, quality, _)| std::cmp::Reverse((*by_name, *quality)));
-    found.into_iter().take(limit).map(|(_, _, item)| item.clone()).collect()
+    found.sort_by_key(|(quality, _)| std::cmp::Reverse(*quality));
+    found.into_iter().take(limit).map(|(_, item)| item.clone()).collect()
+}
+
+fn names_with(title: &Arc<str>, artists: &[ArtistRef]) -> Vec<Arc<str>> {
+    iter::once(title).chain(artists.iter().map(|artist| &artist.name)).cloned().collect()
 }
 
 impl LibraryCache for MemoryLibraryCache {
@@ -285,17 +293,15 @@ impl LibraryCache for MemoryLibraryCache {
         let query = normalize(query);
         self.access(|all| SearchResults {
             tracks: ranked(&all.tracks, &query, limit, |track| {
-                (Arc::clone(&track.title), format!("{} {}", track.title, track.artist_line()))
+                let mut names = names_with(&track.title, &track.artists);
+                names.push(Arc::clone(&track.album.title));
+                names
             }),
-            artists: ranked(&all.artists, &query, limit, |artist| {
-                (Arc::clone(&artist.name), String::new())
-            }),
+            artists: ranked(&all.artists, &query, limit, |artist| vec![Arc::clone(&artist.name)]),
             albums: ranked(&all.albums, &query, limit, |album| {
-                (Arc::clone(&album.title), format!("{} {}", album.title, album.artist_line()))
+                names_with(&album.title, &album.artists)
             }),
-            playlists: ranked(&all.playlists, &query, limit, |playlist| {
-                (Arc::clone(&playlist.name), String::new())
-            }),
+            playlists: ranked(&all.playlists, &query, limit, |list| vec![Arc::clone(&list.name)]),
         })
     }
 
@@ -307,7 +313,7 @@ impl LibraryCache for MemoryLibraryCache {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::testing::sample;
+    use crate::testing::{contract, sample};
 
     #[test]
     fn put_inserts_at_the_top_or_moves_there() {
@@ -319,15 +325,8 @@ mod tests {
     }
 
     #[test]
-    fn search_puts_name_matches_before_the_others() {
-        let cache = MemoryLibraryCache::default();
-        let mut by_artist = sample::track("a");
-        by_artist.artists[0].name = "Éveil".into();
-        let mut by_title = sample::track("b");
-        by_title.title = "Le bel éveil".into();
-        cache.replace_liked_tracks(&[by_artist.clone(), by_title.clone()]).unwrap();
-        assert_eq!(cache.search("EVEIL", 5).unwrap().tracks, [by_title.clone(), by_artist]);
-        assert_eq!(cache.search("eveil", 1).unwrap().tracks, [by_title]);
+    fn searches_like_the_real_one() {
+        contract::library_search(&MemoryLibraryCache::default());
     }
 
     #[test]

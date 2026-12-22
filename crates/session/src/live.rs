@@ -5,7 +5,7 @@ use std::{fs, future::Future, io, path::Path, sync::Arc, time::Duration};
 
 use librespot_audio::AudioFile;
 use librespot_core::{
-    Error, FileId, Session, SessionConfig, SpotifyId, authentication::Credentials, cache::Cache,
+    Error, FileId, Session, SessionConfig, SpotifyId, authentication::Credentials,
     spclient::RequestStrategy,
 };
 use librespot_protocol::extended_metadata::{BatchedEntityRequest, BatchedExtensionResponse};
@@ -17,7 +17,7 @@ use tokio::{
 };
 
 use crate::{
-    LibrespotConfig,
+    AudioCache, LibrespotConfig,
     bounded::run_bounded,
     credentials,
     error::{CallError, access_point_error, http_error, login_error, storage_error},
@@ -39,25 +39,22 @@ const HTTP_STRATEGY: RequestStrategy = RequestStrategy::TryTimes(4);
 
 pub(crate) struct LiveConnector {
     config: SessionConfig,
-    cache: Cache,
+    cache: Arc<AudioCache>,
     runtime: Runtime,
 }
 
 impl LiveConnector {
     pub fn new(config: LibrespotConfig) -> PortResult<Self> {
         choose_tls_backend();
-        let partial = config.audio_cache.join("partial");
+        let partial = config.audio_cache.partial();
         reset_dir(&partial).map_err(|error| storage_error(&error))?;
-        let files = config.audio_cache.join("files");
-        // No credentials path: librespot must never write them to a file.
-        let cache = Cache::new(None, None, Some(files), Some(config.audio_cache_limit))
-            .map_err(|error| PortError::Storage(error.kind.to_string()))?;
         let runtime = tokio::runtime::Builder::new_multi_thread()
             .worker_threads(2)
             .thread_name("librespot")
             .enable_all()
             .build()
             .map_err(|error| PortError::Protocol(format!("runtime: {}", error.kind())))?;
+        let cache = config.audio_cache;
         let config = SessionConfig {
             client_id: config.client_id,
             device_id: config.device_id,
@@ -94,7 +91,7 @@ impl Connector for LiveConnector {
             Login::Stored(credentials) => credentials::from_secret(credentials)?,
         };
         let session = self.runtime.block_on(async {
-            let session = Session::new(self.config.clone(), Some(self.cache.clone()));
+            let session = Session::new(self.config.clone(), Some(self.cache.current()));
             session.spclient().set_strategy(HTTP_STRATEGY);
             timeout(LOGIN_TIMEOUT, session.connect(credentials, false))
                 .await
@@ -255,8 +252,7 @@ mod tests {
         LibrespotConfig {
             client_id: "client".into(),
             device_id: "device".into(),
-            audio_cache,
-            audio_cache_limit: 1_000,
+            audio_cache: Arc::new(AudioCache::open(audio_cache, 1_000).unwrap()),
         }
     }
 
@@ -280,13 +276,6 @@ mod tests {
         LiveConnector::new(config(dir.path().into())).unwrap();
         assert!(!dir.path().join("partial/left").exists());
         assert!(dir.path().join("files/aa/finished").exists());
-    }
-
-    #[test]
-    fn an_unusable_cache_directory_is_a_storage_error() {
-        let file = tempfile::NamedTempFile::new().unwrap();
-        let error = LiveConnector::new(config(file.path().into())).err().unwrap();
-        assert!(matches!(error, PortError::Storage(_)), "{error:?}");
     }
 
     #[test]
@@ -318,7 +307,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let connector = offline_connector(&dir);
         let session = connector.runtime.block_on(async {
-            Session::new(connector.config.clone(), Some(connector.cache.clone()))
+            Session::new(connector.config.clone(), Some(connector.cache.current()))
         });
         let service = LiveService { session, handle: connector.runtime.handle().clone() };
         let lost = Some(CallError::session_lost(PortError::Offline));

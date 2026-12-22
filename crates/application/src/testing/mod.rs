@@ -5,6 +5,7 @@
 
 mod auth;
 mod catalog;
+pub mod contract;
 mod library;
 mod platform;
 mod player;

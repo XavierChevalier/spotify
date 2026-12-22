@@ -187,9 +187,10 @@ impl Controller {
             self.library.read(&self.cases.library, kind);
         }
         self.read_recent_searches();
-        self.cases.player.restore();
+        // The account is always told, and first: nothing is drawn before, so that the sign-in page
+        // does not flash in front of someone who is signed in.
         self.cases.account.restore();
-        self.render();
+        self.cases.player.restore();
     }
 
     /// Reacts to a message, then draws what it changed.

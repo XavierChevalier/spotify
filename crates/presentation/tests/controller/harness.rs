@@ -40,6 +40,8 @@ pub struct Display(Mutex<Shown>);
 #[derive(Clone, Default)]
 pub struct Shown {
     pub shell: ShellView,
+    /// What the user sees when the window opens.
+    pub first_shell: Option<ShellView>,
     pub onboarding: OnboardingView,
     pub home: HomeView,
     pub search: SearchView,
@@ -62,7 +64,10 @@ impl View for Display {
         let shown = &mut *self.0.lock();
         shown.updates += 1;
         match update {
-            ViewUpdate::Shell(view) => shown.shell = view,
+            ViewUpdate::Shell(view) => {
+                shown.first_shell.get_or_insert_with(|| view.clone());
+                shown.shell = view;
+            }
             ViewUpdate::Onboarding(view) => shown.onboarding = view,
             ViewUpdate::Home(view) => shown.home = view,
             ViewUpdate::Search(view) => shown.search = view,

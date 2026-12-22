@@ -1,6 +1,7 @@
-use std::{fmt, path::PathBuf, sync::Arc};
+use std::{fmt, sync::Arc};
 
 use librespot_core::SpotifyId;
+use sillon_application::library::HiddenPlaylists;
 use sillon_application::ports::{
     ArtistInsights, AudioQuality, Clock, LyricsProvider, NativeSession, PortError, PortResult,
     RadioProvider, Secret, TrackStream, TrackStreams,
@@ -8,7 +9,7 @@ use sillon_application::ports::{
 use sillon_domain::{Artist, ArtistId, Lyrics, MediaUri, PlaylistId, Track, TrackId};
 
 use crate::{
-    audio, discovery,
+    AudioCache, audio, discovery,
     error::CallError,
     keeper::{Connector, SessionKeeper},
     live::LiveConnector,
@@ -24,10 +25,7 @@ pub struct LibrespotConfig {
     pub client_id: String,
     /// Random, but the same at every start of the application.
     pub device_id: String,
-    /// Directory owned by this adapter. It only ever holds encrypted audio, without keys.
-    pub audio_cache: PathBuf,
-    /// In bytes. The least recently played files are removed beyond it.
-    pub audio_cache_limit: u64,
+    pub audio_cache: Arc<AudioCache>,
 }
 
 /// Every port librespot can implement, over one session kept open while an account is signed in.
@@ -76,6 +74,12 @@ impl LibrespotAdapter {
 impl fmt::Debug for LibrespotAdapter {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("LibrespotAdapter").field("sessions", &self.sessions).finish_non_exhaustive()
+    }
+}
+
+impl HiddenPlaylists for LibrespotAdapter {
+    fn tracks(&self, id: &PlaylistId) -> PortResult<Vec<Track>> {
+        self.playlist_tracks(id)
     }
 }
 

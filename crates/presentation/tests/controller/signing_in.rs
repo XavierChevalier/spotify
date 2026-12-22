@@ -56,6 +56,7 @@ fn the_session_and_the_library_are_there_at_the_next_start() {
     outside.account.set_liked(sample::tracks("a b"));
     let app = App::signed_in(outside).restart();
     let screen = app.screen();
+    assert!(screen.first_shell.unwrap().signed_in, "the sign-in page does not flash");
     assert!(screen.shell.signed_in);
     assert_eq!(screen.library.items.len(), 1);
 }

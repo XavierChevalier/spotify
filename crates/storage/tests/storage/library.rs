@@ -2,7 +2,10 @@ use std::sync::Arc;
 
 use sillon_application::{
     ports::{LibraryCache, PortError, SearchResults},
-    testing::sample::{album, artist, playlist, track, tracks},
+    testing::{
+        contract,
+        sample::{album, artist, playlist, track, tracks},
+    },
 };
 use sillon_domain::{Album, AlbumRef, ArtistRef, MediaUri, Track};
 use sillon_storage::Database;
@@ -267,6 +270,11 @@ fn every_kind_is_searched() {
             SearchResults { tracks: vec![tune], albums: vec![record], ..SearchResults::default() };
         assert_eq!(db.search("nela", 10).unwrap(), by_artist);
     });
+}
+
+#[test]
+fn searches_like_the_double_of_the_other_tests() {
+    everywhere(|db| contract::library_search(db));
 }
 
 #[test]

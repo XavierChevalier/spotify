@@ -1,8 +1,4 @@
-use std::{
-    collections::VecDeque,
-    sync::Arc,
-    thread,
-};
+use std::{collections::VecDeque, fmt, sync::Arc, thread};
 
 use parking_lot::{Condvar, Mutex};
 use sillon_application::ports::{Job, JobRunner};
@@ -29,6 +25,12 @@ struct Shared {
 /// A fixed set of threads. Dropping it lets the running jobs end and forgets the waiting ones.
 pub struct WorkerPool {
     shared: Arc<Shared>,
+}
+
+impl fmt::Debug for WorkerPool {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("WorkerPool").field("order", &self.shared.order).finish_non_exhaustive()
+    }
 }
 
 impl WorkerPool {

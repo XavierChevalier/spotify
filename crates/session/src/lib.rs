@@ -10,6 +10,7 @@
 
 mod adapter;
 mod audio;
+mod audio_cache;
 mod bounded;
 mod credentials;
 mod discovery;
@@ -24,3 +25,4 @@ mod source;
 mod testing;
 
 pub use adapter::{LibrespotAdapter, LibrespotConfig};
+pub use audio_cache::AudioCache;

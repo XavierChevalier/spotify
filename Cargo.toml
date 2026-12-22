@@ -45,7 +45,9 @@ unicode-normalization = "0.1"
 getrandom = "0.3"
 percent-encoding = "2.3"
 protobuf = "3.7"
-ureq = { version = "3.6", default-features = false, features = ["rustls", "gzip"] }
+# No cryptography of its own: the application installs ring, the one librespot is built with.
+ureq = { version = "3.6", default-features = false, features = ["rustls-no-provider", "rustls-webpki-roots", "gzip"] }
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
 symphonia = { version = "0.6.1", default-features = false, features = ["opt-simd", "flac", "mp3", "vorbis", "pcm", "ogg", "wav"] }
 rubato = "5.1"
 cpal = "0.18"

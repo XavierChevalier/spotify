@@ -1,7 +1,7 @@
 //! Artwork files: a bounded cache on disk in front of the network.
 
 use std::{
-    fs, io,
+    fmt, fs, io,
     path::{Path, PathBuf},
     sync::Arc,
     time::{Duration, SystemTime},
@@ -21,6 +21,7 @@ pub trait Download: Send + Sync {
 }
 
 /// HTTPS only, without cookies nor credentials.
+#[derive(Debug)]
 pub struct HttpsDownload(ureq::Agent);
 
 impl HttpsDownload {
@@ -157,6 +158,14 @@ pub struct ArtworkCache {
     files: Arc<Files>,
     download: Arc<dyn Download>,
     workers: Arc<dyn JobRunner>,
+}
+
+impl fmt::Debug for ArtworkCache {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("ArtworkCache")
+            .field("directory", &self.files.directory)
+            .finish_non_exhaustive()
+    }
 }
 
 impl ArtworkCache {

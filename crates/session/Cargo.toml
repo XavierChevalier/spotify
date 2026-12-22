@@ -15,7 +15,7 @@ librespot-audio = { workspace = true }
 librespot-protocol = { workspace = true }
 protobuf = { workspace = true }
 # Same version and backend as librespot: only used to choose the TLS backend, see `live.rs`.
-rustls = { version = "0.23", default-features = false, features = ["ring"] }
+rustls = { workspace = true }
 tokio = { workspace = true, features = ["macros"] }
 serde = { workspace = true }
 serde_json = { workspace = true }

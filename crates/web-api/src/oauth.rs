@@ -28,7 +28,7 @@ pub const ACCOUNT_REDIRECT_URI: &str = "sillon://callback";
 pub const IN_APP_REDIRECT_URI: &str = "http://127.0.0.1:8898/login";
 
 /// Public client id librespot uses by default (`KEYMASTER_CLIENT_ID`).
-const IN_APP_CLIENT_ID: &str = "65b708073fc0480ea92a077233ca87bd";
+pub const IN_APP_CLIENT_ID: &str = "65b708073fc0480ea92a077233ca87bd";
 
 /// One line per feature that needs it. Neither the e-mail address nor the profile is asked for.
 const ACCOUNT_PERMISSIONS: &[&str] = &[

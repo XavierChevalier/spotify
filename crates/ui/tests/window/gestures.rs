@@ -416,7 +416,7 @@ fn results_that_do_not_grow_are_left_alone(stage: &mut Stage) {
     assert_eq!(stage.intents(), [Intent::LoadMore], "another filter starts over");
 }
 
-/// Under the header, what waits or failed; under that, once scrolled to the end, the dock.
+/// `content` stands for what waits, failed or is empty: it must not hide `header`.
 fn is_below_the_header(stage: &Stage, header: &str, content: &str) {
     let (_, header) = stage.extent_of(header);
     let (top, _) = stage.extent_of(content);

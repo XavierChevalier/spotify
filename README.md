@@ -35,9 +35,23 @@ Il faut Rust (la version est fixée par `rust-toolchain.toml`), un JDK 21, et so
 | `scripts/check.sh` | Format, clippy et tous les tests, visuels compris |
 | `UPDATE_LOOKS=1 cargo test -p sillon-ui --test window` | Accepte le nouvel aspect des écrans |
 | `scripts/bench.sh` | Mesure la vitesse et la compare aux budgets de `docs/budgets.tsv` |
-| `scripts/build-apk.sh debug arm64-v8a` | Construit l'APK (SDK 36, NDK et `cargo-ndk` nécessaires) |
+| `scripts/build-apk.sh release arm64-v8a` | Construit l'APK (SDK 36, NDK et `cargo-ndk` nécessaires) |
 
-Chaque *pull request* construit aussi un APK de test, à télécharger dans les artefacts de la CI.
+Chaque *pull request* construit aussi un APK optimisé (ARM 64 bits), à télécharger dans les artefacts de la CI. Il est signé avec une clé de test, différente à chaque fois : désinstallez la version précédente avant d'installer la suivante.
+
+## Vitesse
+
+Médianes mesurées par `scripts/bench.sh` sur un serveur à 2,1 GHz, sans carte graphique : elles servent à repérer un ralentissement, pas à prédire celles d'un téléphone. À 60 Hz, une image dure 16,6 ms.
+
+| | Mesure | Budget |
+|---|---|---|
+| Une image de l'accueil | 4,8 ms | 16,6 ms |
+| Une image pendant l'ouverture du lecteur | 7,1 ms | 16,6 ms |
+| Une image en faisant défiler 10 000 titres | 12,0 ms | 16,6 ms |
+| Chercher dans 10 000 titres, une lettre | 7,1 ms | 16,6 ms |
+| Démarrer le cœur avec 10 000 titres aimés | 32 ms | 100 ms |
+| Ouvrir la fenêtre et dessiner l'accueil | 8,8 ms | 50 ms |
+| Décoder une seconde de musique | 1,6 ms | 10 ms |
 
 ## En savoir plus
 

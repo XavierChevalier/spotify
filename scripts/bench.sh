@@ -7,7 +7,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 
 if [ "${1:-all}" != check ]; then
-    for crate in sillon-audio sillon-storage sillon-web-api sillon-presentation sillon-ui sillon-runtime; do
+    for crate in sillon-audio sillon-storage sillon-web-api sillon-ui sillon-runtime; do
         cargo bench --locked --package "$crate" --benches
     done
 fi

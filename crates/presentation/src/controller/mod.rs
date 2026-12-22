@@ -109,6 +109,13 @@ impl Patience {
     }
 }
 
+/// What the user asked for again. They are told when it fails; an automatic refresh stays silent.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Refresh {
+    Page(Visit),
+    Library,
+}
+
 pub struct Controller {
     cases: UseCases,
     post: Post,
@@ -134,6 +141,7 @@ pub struct Controller {
     sync_due: Option<Duration>,
     page: Option<Page>,
     visit: Visit,
+    refresh: Option<Refresh>,
 
     playback: Arc<PlaybackSnapshot>,
     /// Name of the context being played, when it was known on starting it.
@@ -185,6 +193,7 @@ impl Controller {
             sync_due: None,
             page: None,
             visit: Visit::default(),
+            refresh: None,
             playback: Arc::default(),
             origin: None,
             lyrics: LyricsPanel::default(),
@@ -476,6 +485,7 @@ impl Controller {
         let was_open = self.navigation.is_player_open();
         change(&mut self.navigation);
         self.sheet = None;
+        self.refresh = None;
         self.touch(&[Region::Shell, Region::Sheet]);
         if self.navigation.page() != page.as_ref() {
             self.open_page();

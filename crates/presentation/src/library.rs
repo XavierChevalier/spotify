@@ -70,14 +70,17 @@ impl LibraryTab {
         }
     }
 
-    pub fn view(&self) -> LibraryView {
-        let items = self.items();
-        let nothing_known = self.liked == 0
+    pub fn is_empty(&self) -> bool {
+        self.liked == 0
             && self.playlists.is_empty()
             && self.albums.is_empty()
-            && self.artists.is_empty();
+            && self.artists.is_empty()
+    }
+
+    pub fn view(&self) -> LibraryView {
+        let items = self.items();
         let busy = match &self.failure {
-            _ if !nothing_known => BusyState::Ready,
+            _ if !self.is_empty() => BusyState::Ready,
             _ if self.syncing => BusyState::Loading,
             Some(error) => BusyState::Failed(error.clone()),
             None => BusyState::Ready,

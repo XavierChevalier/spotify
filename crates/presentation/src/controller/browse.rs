@@ -3,12 +3,13 @@
 use std::sync::Arc;
 
 use sillon_application::{
+    Notice,
     library::{Browse, HomePage, MediaItem},
     ports::{LibraryKind, PortError, PortResult},
 };
 use sillon_domain::MediaUri;
 
-use super::{Controller, sheet::Sheet};
+use super::{Controller, Refresh, sheet::Sheet};
 use crate::{
     BusyState, Route, Tab,
     library::LibraryTab,
@@ -102,6 +103,7 @@ impl Controller {
 
     pub(super) fn page_loaded(&mut self, visit: Visit, result: PortResult<PageContent>) {
         let Some(page) = self.page.as_mut().filter(|_| visit == self.visit) else { return };
+        let failure = result.as_ref().err().filter(|_| page.is_ready()).cloned();
         match (page, result) {
             (Page::Collection(page), Ok(PageContent::Album(detail))) => page.show_album(detail),
             (Page::Collection(page), Ok(PageContent::Playlist(detail))) => {
@@ -112,6 +114,7 @@ impl Controller {
             _ => {}
         }
         self.touch(&[Region::Page]);
+        self.refreshed(Refresh::Page(visit), failure);
     }
 
     // --- Search ----------------------------------------------------------------------------------
@@ -166,6 +169,8 @@ impl Controller {
     }
 
     pub(super) fn synced(&mut self, result: PortResult<()>) {
+        let failure = result.as_ref().err().filter(|_| !self.library.is_empty()).cloned();
+        self.refreshed(Refresh::Library, failure);
         if let Err(PortError::RateLimited { retry_after }) = result {
             // A large library takes several rounds: what is known so far stays on screen.
             self.sync_due = Some(self.now() + retry_after);
@@ -213,12 +218,41 @@ impl Controller {
         if self.navigation.is_lyrics_open() {
             return self.load_lyrics(true);
         }
-        match (self.navigation.page(), self.navigation.tab()) {
-            (Some(Route::LikedTracks), _) | (None, Tab::Library) => self.sync(),
-            (Some(_), _) => self.load_page_with(&self.cases.browse.insisting()),
-            (None, Tab::Listen) => self.load_home(),
-            (None, Tab::Search) if self.search.has_failed() => self.cases.search.more(),
-            (None, Tab::Search) => {}
+        let keeps_content = match (self.navigation.page(), self.navigation.tab()) {
+            (Some(Route::LikedTracks), _) | (None, Tab::Library) => {
+                self.sync();
+                self.refresh = Some(Refresh::Library);
+                !self.library.is_empty()
+            }
+            (Some(_), _) => {
+                self.load_page_with(&self.cases.browse.insisting());
+                self.refresh = Some(Refresh::Page(self.visit));
+                self.page.as_ref().is_some_and(Page::is_ready)
+            }
+            (None, Tab::Listen) => {
+                self.load_home();
+                !self.home.page.sections.is_empty()
+            }
+            (None, Tab::Search) => {
+                if self.search.has_failed() {
+                    self.cases.search.more();
+                }
+                false
+            }
+        };
+        // Known at once, and the use cases do not report a failure behind a page they had kept.
+        if keeps_content && !self.online {
+            self.refresh = None;
+            self.notify(Notice::ActionFailed(PortError::Offline));
+        }
+    }
+
+    /// `failure` is why what was on screen could not be renewed.
+    fn refreshed(&mut self, which: Refresh, failure: Option<PortError>) {
+        if self.refresh.take_if(|asked| *asked == which).is_some()
+            && let Some(error) = failure
+        {
+            self.notify(Notice::ActionFailed(error));
         }
     }
 

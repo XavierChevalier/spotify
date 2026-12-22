@@ -1,6 +1,7 @@
 use std::time::Duration;
 
 use sillon_application::{
+    Notice,
     ports::{ArtistDetail, PlaylistDetail, PortError, TimeRange},
     testing::{CatalogCall, LibraryCall, sample},
 };
@@ -71,9 +72,96 @@ fn a_page_that_was_not_kept_stays_when_it_is_pulled_down_offline() {
     let mut app = App::signed_in(outside);
     app.send(Intent::Open(Route::Artist("ana".into())));
     app.outside.catalog.script.fail(CatalogCall::Artist, PortError::Offline);
+    app.send(Intent::Online(false));
+    app.send(Intent::Online(true));
+    assert_eq!(app.screen().notice, None, "nobody asked for it");
     app.send(Intent::Refresh);
     let page = app.screen().artist;
     assert_eq!((page.busy, page.albums.len()), (BusyState::Ready, 1));
+    assert_eq!(failure(&app), Some(PortError::Offline));
+}
+
+/// What the notice on screen says about something that did not work.
+fn failure(app: &App) -> Option<PortError> {
+    match app.screen().notice?.notice {
+        Notice::ActionFailed(error) => Some(error),
+        other => panic!("{other:?}"),
+    }
+}
+
+#[test]
+fn a_library_that_cannot_be_refreshed_says_so_to_who_asked() {
+    let outside = Outside::default();
+    outside.account.set_liked(sample::tracks("a"));
+    let mut app = App::signed_in(outside);
+    app.send(Intent::SelectTab(Tab::Library));
+    app.outside.account.script.fail(LibraryCall::LikedTracks, PortError::Forbidden);
+    app.send(Intent::Online(false));
+    app.send(Intent::Online(true));
+    assert_eq!(app.screen().notice, None, "nobody asked for it");
+
+    app.send(Intent::Refresh);
+    assert_eq!(failure(&app), Some(PortError::Forbidden));
+    let library = app.screen().library;
+    assert_eq!((library.busy, library.items.len()), (BusyState::Ready, 1));
+
+    let mut app = app.restart();
+    app.send_only(Intent::SelectTab(Tab::Library));
+    app.send_only(Intent::Refresh);
+    app.send_only(Intent::SelectTab(Tab::Listen));
+    app.settle();
+    assert_eq!(app.screen().notice, None, "the user has gone elsewhere");
+}
+
+#[test]
+fn a_service_that_asks_to_slow_down_is_heard_by_who_pulls() {
+    let outside = Outside::default();
+    outside.account.set_liked(sample::tracks("a"));
+    let mut app = App::signed_in(outside);
+    app.send(Intent::Open(Route::LikedTracks));
+    let slow_down = PortError::RateLimited { retry_after: Duration::from_secs(30) };
+    app.outside.account.script.fail(LibraryCall::LikedTracks, slow_down.clone());
+    app.send(Intent::Refresh);
+    assert_eq!(failure(&app), Some(slow_down));
+    let told = app.screen().notice;
+    app.wait(Duration::from_mins(2));
+    assert_eq!(app.screen().notice, told, "the next rounds are automatic");
+}
+
+#[test]
+fn pulling_what_was_kept_without_network_says_why_nothing_comes() {
+    let outside = Outside::default();
+    outside.account.set_liked(sample::tracks("a"));
+    outside.account.set_top_tracks(TimeRange::Short, sample::tracks("a"));
+    publish_album(&outside, "x", "a");
+    let mut app = App::signed_in(outside);
+    app.send(Intent::Open(Route::Album("x".into())));
+    app.outside.catalog.script.fail(CatalogCall::Album, PortError::Offline);
+    app.outside.account.script.fail(LibraryCall::LikedTracks, PortError::Offline);
+    app.send(Intent::Online(false));
+    assert_eq!(app.screen().notice, None);
+
+    let ask = |app: &mut App, what: &str| {
+        let before = app.screen().notice.map_or(0, |notice| notice.id);
+        app.send(Intent::Refresh);
+        assert_eq!(failure(app), Some(PortError::Offline), "{what}");
+        assert_eq!(app.screen().notice.unwrap().id, before + 1, "{what}: said once");
+    };
+    ask(&mut app, "album");
+    assert_eq!(app.screen().collection.tracks.len(), 1);
+    app.send(Intent::Back);
+    ask(&mut app, "home");
+    assert!(!app.screen().home.sections.is_empty());
+    app.send(Intent::SelectTab(Tab::Library));
+    ask(&mut app, "library");
+
+    // An empty page explains itself where its content would be.
+    let told = app.screen().notice;
+    app.send(Intent::Open(Route::Album("unknown".into())));
+    app.outside.catalog.script.fail(CatalogCall::Album, PortError::Offline);
+    app.send(Intent::Refresh);
+    assert!(matches!(app.screen().collection.busy, BusyState::Failed(_)));
+    assert_eq!(app.screen().notice, told);
 }
 
 #[test]

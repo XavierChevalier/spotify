@@ -144,6 +144,14 @@ impl Page {
         }
     }
 
+    pub fn is_ready(&self) -> bool {
+        let busy = match self {
+            Self::Collection(page) => &page.busy,
+            Self::Artist(page) => &page.busy,
+        };
+        *busy == BusyState::Ready
+    }
+
     /// The page could not be loaded. Content that was shown before stays.
     pub fn fail(&mut self, error: PortError) {
         let busy = match self {

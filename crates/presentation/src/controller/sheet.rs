@@ -192,8 +192,11 @@ impl Controller {
             (ItemAction::GoToAlbum, MediaItem::Track(track)) => {
                 self.navigate(|navigation| navigation.open(Route::Album(track.album.id)));
             }
-            (ItemAction::GoToArtist, MediaItem::Track(Track { artists, .. }))
-            | (ItemAction::GoToArtist, MediaItem::Album(sillon_domain::Album { artists, .. })) => {
+            (
+                ItemAction::GoToArtist,
+                MediaItem::Track(Track { artists, .. })
+                | MediaItem::Album(sillon_domain::Album { artists, .. }),
+            ) => {
                 if let Some(artist) = artists.into_iter().next() {
                     self.navigate(|navigation| navigation.open(Route::Artist(artist.id)));
                 }
@@ -221,7 +224,7 @@ impl Controller {
         }
     }
 
-    pub(super) fn rename_playlist(&mut self, name: String, description: String) {
+    pub(super) fn rename_playlist(&mut self, name: &str, description: &str) {
         let Some(Sheet::EditPlaylist { playlist }) = self.sheet.take() else { return };
         self.touch(&[Region::Sheet]);
         if name.trim().is_empty() {

@@ -118,7 +118,7 @@ fn serve(
         (Method::Get, ["me"]) => json!({ "id": "me", "display_name": "Lou" }),
         (Method::Get, ["me", "tracks"]) => {
             let entry = |id: &String| json!({ "added_at": "2026-01-01T00:00:00Z", "track": track(id), "item": track(id) });
-            page(state.liked.iter().map(entry).collect())
+            page(&state.liked.iter().map(entry).collect::<Vec<_>>())
         }
         (Method::Get, ["me", "following"]) => {
             json!({ "artists": { "items": [], "next": null, "total": 0, "cursors": {} } })
@@ -156,11 +156,11 @@ fn serve(
             state.liked.retain(|id| !gone.contains(id));
             Value::Null
         }
-        (Method::Get, ["me", ..]) => page(Vec::new()),
+        (Method::Get, ["me", ..]) => page(&[]),
         (Method::Get, ["albums", id]) => json!({
             "id": id, "name": format!("Album {id}"), "album_type": "album", "artists": [],
             "images": [], "release_date": "2020", "total_tracks": 2,
-            "tracks": page(vec![track(&format!("{id}1")), track(&format!("{id}2"))]),
+            "tracks": page(&[track(&format!("{id}1")), track(&format!("{id}2"))]),
         }),
         _ => return None,
     })
@@ -180,7 +180,7 @@ fn first_track(body: &Value) -> String {
     chosen.and_then(|uri| uri.rsplit(':').next()).unwrap_or("first").to_owned()
 }
 
-fn page(items: Vec<Value>) -> Value {
+fn page(items: &[Value]) -> Value {
     json!({ "total": items.len(), "items": items, "next": null, "limit": 50 })
 }
 

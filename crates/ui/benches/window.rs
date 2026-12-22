@@ -15,7 +15,7 @@ use i_slint_backend_testing::{TestingBackend, TestingBackendOptions, mock_elapse
 use sillon_presentation::{
     CollectionView, LibraryItem, LibraryView, Route, ShellView, Tab, TrackRow, ViewUpdate,
 };
-use sillon_ui::Ui;
+use sillon_ui::{Dispatch, Ui};
 use slint::{
     ComponentHandle, LogicalPosition, LogicalSize,
     platform::{PointerEventButton, WindowEvent},
@@ -24,7 +24,8 @@ use slint::{
 const FRAME: Duration = Duration::from_millis(16);
 
 fn open() -> Ui {
-    let ui = Ui::new(Rc::new(|_| {}), Arc::new(content::Covers), "fr").unwrap();
+    let ignore: Dispatch = Rc::new(|_| {});
+    let ui = Ui::new(&ignore, Arc::new(content::Covers), "fr").unwrap();
     ui.window().window().set_size(LogicalSize::new(390.0, 844.0));
     ui.window().show().unwrap();
     ui.draw(ViewUpdate::Player(content::player()));

@@ -12,7 +12,7 @@ use i_slint_backend_testing::{
 };
 use image::{Rgba, RgbaImage};
 use sillon_presentation::{Intent, ShellView, ViewUpdate};
-use sillon_ui::Ui;
+use sillon_ui::{Dispatch, Ui};
 use slint::{
     LogicalPosition, LogicalSize,
     platform::{PointerEventButton, WindowEvent},
@@ -48,8 +48,8 @@ impl Stage {
         });
         let intents: Rc<RefCell<Vec<Intent>>> = Rc::default();
         let heard = intents.clone();
-        let dispatch = Rc::new(move |intent| heard.borrow_mut().push(intent));
-        let ui = Ui::new(dispatch, Arc::new(content::Covers), "en").expect("a window");
+        let dispatch: Dispatch = Rc::new(move |intent| heard.borrow_mut().push(intent));
+        let ui = Ui::new(&dispatch, Arc::new(content::Covers), "en").expect("a window");
         let window = slint::ComponentHandle::window(ui.window());
         window.set_size(SIZE);
         slint::ComponentHandle::show(ui.window()).expect("a window");
@@ -63,6 +63,7 @@ impl Stage {
     }
 
     /// Lets animations play, one frame after the other, then images arrive.
+    #[allow(clippy::unused_self, reason = "the clock is shared, but only a stage makes it move")]
     pub fn wait(&self, time: Duration) {
         let mut left = time;
         while !left.is_zero() {
@@ -70,7 +71,7 @@ impl Stage {
             mock_elapsed_time(step);
             left -= step;
         }
-        self.receive_images();
+        Self::receive_images();
     }
 
     /// Everything has settled.
@@ -81,7 +82,7 @@ impl Stage {
         self.wait(Duration::from_secs(1));
     }
 
-    fn receive_images(&self) {
+    fn receive_images() {
         slint::invoke_from_event_loop(|| slint::quit_event_loop().expect("a running loop"))
             .expect("an event loop");
         slint::run_event_loop_until_quit().expect("an event loop");

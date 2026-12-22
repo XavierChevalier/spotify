@@ -1,5 +1,6 @@
 //! The whole app as it ships, but for its window, the sound card and the service: real threads,
 //! real files, real HTTP. A handful of journeys; the details are tested in each crate.
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 mod service;
 

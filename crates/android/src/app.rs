@@ -6,7 +6,7 @@ use log::LevelFilter;
 use sillon_audio::output::CpalOutput;
 use sillon_presentation::Intent;
 use sillon_runtime::{Core, Discreet, Endpoints, Inbox, Mailbox, Platform};
-use sillon_ui::Ui;
+use sillon_ui::{Dispatch, Ui};
 use slint::android::{
     AndroidApp,
     android_activity::{MainEvent, PollEvent},
@@ -60,7 +60,8 @@ fn run(
     let core = Core::open(platform(system)?, Endpoints::default())?;
     let user = mailbox.clone();
     let language = system.language_tag().unwrap_or_default();
-    let ui = Ui::new(Rc::new(move |intent| user.send(intent)), core.artwork(), &language)?;
+    let dispatch: Dispatch = Rc::new(move |intent| user.send(intent));
+    let ui = Ui::new(&dispatch, core.artwork(), &language)?;
     let phone = system.clone();
     let view = ui.view(move || {
         if let Err(error) = phone.leave() {

@@ -306,8 +306,8 @@ mod tests {
     fn progress_is_a_fraction_even_for_odd_durations() {
         let s = Duration::from_secs;
         assert!((fraction(s(30), s(120)) - 0.25).abs() < 1e-6);
-        assert_eq!(fraction(s(30), s(0)), 0.0);
-        assert_eq!(fraction(s(130), s(120)), 1.0);
+        assert!(fraction(s(30), s(0)).abs() < 1e-6);
+        assert!((fraction(s(130), s(120)) - 1.0).abs() < 1e-6);
     }
 
     #[test]

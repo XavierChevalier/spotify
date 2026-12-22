@@ -274,7 +274,7 @@ fn every_kind_is_searched() {
 
 #[test]
 fn searches_like_the_double_of_the_other_tests() {
-    everywhere(|db| contract::library_search(db));
+    everywhere(contract::library_search);
 }
 
 #[test]

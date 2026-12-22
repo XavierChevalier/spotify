@@ -23,7 +23,7 @@ pub type Post = Arc<dyn Fn(Message) + Send + Sync>;
 pub enum Inner {
     Intent(Intent),
     Event(AppEvent),
-    Answer(Answer),
+    Answer(Box<Answer>),
 }
 
 /// What the controller asked for.
@@ -75,6 +75,6 @@ impl From<AppEvent> for Message {
 
 impl From<Answer> for Message {
     fn from(answer: Answer) -> Self {
-        Self(Inner::Answer(answer))
+        Self(Inner::Answer(Box::new(answer)))
     }
 }

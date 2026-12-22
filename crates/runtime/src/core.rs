@@ -36,6 +36,10 @@ const JOBS_AT_ONCE: usize = 4;
 const DOWNLOADS_AT_ONCE: usize = 4;
 const DEVICE_KEY: &str = "device.id";
 
+/// Creates the media controls of the system, given the artwork already on the device.
+pub type MediaSessionFactory =
+    Box<dyn FnOnce(Arc<dyn ArtworkFiles>) -> Arc<dyn MediaSession> + Send>;
+
 /// What the device offers.
 pub struct Platform {
     /// Private directory that is kept: library, queue and settings.
@@ -45,8 +49,7 @@ pub struct Platform {
     pub secrets: Arc<dyn SecretStore>,
     pub browser: Arc<dyn BrowserLauncher>,
     pub player_app: Arc<dyn PlayerAppLauncher>,
-    /// Given the artwork already on the device.
-    pub media_session: Box<dyn FnOnce(Arc<dyn ArtworkFiles>) -> Arc<dyn MediaSession> + Send>,
+    pub media_session: MediaSessionFactory,
     pub output: Box<dyn OutputDevice>,
     pub utc_offset_seconds: Arc<dyn Fn() -> i32 + Send + Sync>,
 }
@@ -146,7 +149,7 @@ impl Core {
         let session = Arc::new(LibrespotAdapter::new(
             LibrespotConfig {
                 client_id: IN_APP_CLIENT_ID.into(),
-                device_id: device_id(&*state, &*entropy)?,
+                device_id: device_id(&*state, &*entropy),
                 audio_cache: audio.clone(),
             },
             clock.clone(),
@@ -268,17 +271,17 @@ fn open_database(files: &std::path::Path) -> PortResult<Arc<Database>> {
 }
 
 /// Drawn at the first start. Says nothing about the phone nor its owner.
-fn device_id(state: &dyn StateStore, entropy: &dyn Entropy) -> PortResult<String> {
+fn device_id(state: &dyn StateStore, entropy: &dyn Entropy) -> String {
     if let Some(known) = state.load(DEVICE_KEY).ok().flatten() {
-        return Ok(known);
+        return known;
     }
     let mut bytes = [0; 20];
     entropy.fill(&mut bytes);
-    let id: String = bytes.iter().map(|byte| format!("{byte:02x}")).collect();
+    let id = bytes.iter().fold(String::new(), |id, byte| id + &format!("{byte:02x}"));
     if let Err(error) = state.save(DEVICE_KEY, &id) {
         log::warn!("the name of this player will change at the next start: {error}");
     }
-    Ok(id)
+    id
 }
 
 fn run(mut controller: Controller, inbox: &Inbox) {
@@ -313,10 +316,10 @@ mod tests {
     #[test]
     fn the_player_keeps_the_same_random_name() {
         let state = MemoryState::default();
-        let first = device_id(&state, &SystemEntropy).unwrap();
+        let first = device_id(&state, &SystemEntropy);
         assert_eq!(first.len(), 40);
-        assert_eq!(device_id(&state, &FixedEntropy::default()).unwrap(), first);
-        assert_ne!(device_id(&MemoryState::default(), &SystemEntropy).unwrap(), first);
+        assert_eq!(device_id(&state, &FixedEntropy::default()), first);
+        assert_ne!(device_id(&MemoryState::default(), &SystemEntropy), first);
     }
 
     #[test]

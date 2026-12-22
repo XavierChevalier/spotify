@@ -187,10 +187,11 @@ impl Controller {
             self.library.read(&self.cases.library, kind);
         }
         self.read_recent_searches();
-        // The account is always told, and first: nothing is drawn before, so that the sign-in page
-        // does not flash in front of someone who is signed in.
         self.cases.account.restore();
+        // Not when the event arrives: the sign-in page would flash in front of someone signed in.
+        self.account_changed(self.cases.account.state());
         self.cases.player.restore();
+        self.render();
     }
 
     /// Reacts to a message, then draws what it changed.
@@ -198,7 +199,7 @@ impl Controller {
         match message.into().0 {
             Inner::Intent(intent) => self.obey(intent),
             Inner::Event(event) => self.on_event(event),
-            Inner::Answer(answer) => self.on_answer(answer),
+            Inner::Answer(answer) => self.on_answer(*answer),
         }
         self.render();
     }
@@ -221,12 +222,12 @@ impl Controller {
             return BEAT;
         }
         let position = self.playback.position_at(now);
-        let second = BEAT - Duration::from_nanos(position.subsec_nanos().into());
+        let second = BEAT.saturating_sub(Duration::from_nanos(position.subsec_nanos().into()));
         let line = self.lyrics.lyrics.as_ref().filter(|_| self.navigation.is_lyrics_open());
         let line = line.filter(|lyrics| lyrics.is_synced()).and_then(|lyrics| {
             lyrics.lines().iter().map(|line| line.start).find(|start| *start > position)
         });
-        line.map_or(second, |start| second.min(start - position))
+        line.map_or(second, |start| second.min(start.saturating_sub(position)))
     }
 
     fn now(&self) -> Duration {
@@ -332,7 +333,7 @@ impl Controller {
                 self.create_playlist(&name, &description);
             }
             Intent::RenamePlaylist { name, description } => {
-                self.rename_playlist(name, description);
+                self.rename_playlist(&name, &description);
             }
             Intent::MovePlaylistTrack { from, to } => self.move_playlist_track(from, to),
             Intent::FilterPage(text) => {

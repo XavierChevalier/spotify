@@ -13,7 +13,7 @@ mod tint;
 
 // The generated code follows its own style.
 #[allow(clippy::all, clippy::pedantic, clippy::unwrap_used, clippy::expect_used, clippy::panic)]
-#[allow(missing_debug_implementations, unreachable_pub)]
+#[allow(clippy::todo, missing_debug_implementations, unreachable_pub)]
 mod generated {
     slint::include_modules!();
 }
@@ -39,14 +39,14 @@ impl Ui {
     /// Creates the window on the platform already chosen with `slint::platform::set_platform`.
     /// `system_language` is a BCP 47 tag such as `fr-CA`.
     pub fn new(
-        dispatch: Dispatch,
+        dispatch: &Dispatch,
         artwork: Arc<dyn ArtworkSource>,
         system_language: &str,
     ) -> Result<Self, slint::PlatformError> {
         let window = AppWindow::new()?;
         language::follow_system(system_language);
         covers::install(&window, artwork);
-        actions::connect(&window, &dispatch);
+        actions::connect(&window, dispatch);
         Ok(Self { window })
     }
 

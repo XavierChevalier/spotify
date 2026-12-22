@@ -42,6 +42,7 @@ pub enum ViewUpdate {
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
+#[expect(clippy::struct_excessive_bools, reason = "independent facts of one screen, not a state")]
 pub struct ShellView {
     pub signed_in: bool,
     pub tab: Tab,
@@ -286,6 +287,7 @@ pub enum Origin {
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
+#[expect(clippy::struct_excessive_bools, reason = "independent facts of one screen, not a state")]
 pub struct PlayerView {
     /// `false` hides the mini player.
     pub visible: bool,
@@ -408,6 +410,7 @@ pub struct OnboardingView {
 }
 
 #[derive(Clone, Debug, PartialEq)]
+#[expect(clippy::struct_excessive_bools, reason = "independent facts of one screen, not a state")]
 pub struct SettingsView {
     pub user_name: Arc<str>,
     pub avatar: Option<Arc<str>>,

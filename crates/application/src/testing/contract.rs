@@ -1,6 +1,8 @@
 //! What every implementation of a port must do, whatever it is made of. The doubles and the real
 //! adapters run the same checks: a test that passes with the first says something of the second.
 
+#![allow(clippy::expect_used, reason = "a check that cannot run must fail its test")]
+
 use super::sample;
 use crate::ports::LibraryCache;
 

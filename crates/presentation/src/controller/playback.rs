@@ -19,7 +19,7 @@ use crate::{
 };
 
 /// What to do with tracks once they are known.
-#[derive(Clone, Debug)]
+#[derive(Clone, Copy, Debug)]
 pub enum Purpose {
     Play {
         shuffled: Option<bool>,
@@ -92,7 +92,7 @@ impl Controller {
         let (post, browse) = (self.post(), Arc::clone(&self.cases.browse));
         let mut order = || {
             self.last_order.0 += 1;
-            self.orders.push((self.last_order, purpose.clone()));
+            self.orders.push((self.last_order, purpose));
             self.last_order
         };
         match uri {

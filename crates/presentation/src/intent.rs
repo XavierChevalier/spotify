@@ -141,7 +141,7 @@ pub enum ItemAction {
     ConfirmDeletePlaylist,
 }
 
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub enum SettingChange {
     Mode(PlaybackMode),
     Quality(AudioQuality),

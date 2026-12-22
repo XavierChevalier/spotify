@@ -263,6 +263,8 @@ impl App {
             mailbox,
         };
         app.controller.start();
+        // The system does not wait for what the use cases have to say.
+        app.controller.handle(Intent::Resumed);
         app.settle();
         app
     }

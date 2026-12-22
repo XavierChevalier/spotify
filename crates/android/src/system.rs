@@ -1,9 +1,9 @@
 //! The ports that need Android, answered by `Platform.kt` through JNI.
 
-use std::{path::PathBuf, sync::Arc};
+use std::{fmt, path::PathBuf, sync::Arc};
 
 use jni::{
-    Env, JavaVM, bind_java_type,
+    Env, JavaVM,
     errors::Error as JniError,
     objects::{JByteArray, JString},
     refs::Global,
@@ -13,37 +13,52 @@ use sillon_application::ports::{
     PortResult, Secret, SecretStore,
 };
 
-bind_java_type! {
-    pub Platform => app.sillon.player.Platform,
-    methods {
-        fn files_path() -> JString,
-        fn cache_path() -> JString,
-        fn language_tag() -> JString,
-        fn utc_offset_seconds() -> jint,
-        fn open_url(url: JString) -> jboolean,
-        fn launch_player_app() -> jboolean,
-        fn leave(),
-        fn save_secret(name: JString, value: jbyte[]) -> jboolean,
-        fn load_secret(name: JString) -> jbyte[],
-        fn delete_secret(name: JString) -> jboolean,
-        fn publish_playback(
-            title: JString,
-            artist: JString,
-            album: JString,
-            artwork_path: JString,
-            duration_ms: jlong,
-            position_ms: jlong,
-            playing: jboolean,
-            liked: jboolean,
-        ),
-        fn end_playback(),
-    },
+mod java {
+    //! `Platform.kt`, as seen from Rust.
+    #![allow(clippy::too_many_arguments, reason = "generated: one per Java parameter")]
+
+    use jni::bind_java_type;
+
+    bind_java_type! {
+        pub Platform => app.sillon.player.Platform,
+        methods {
+            fn files_path() -> JString,
+            fn cache_path() -> JString,
+            fn language_tag() -> JString,
+            fn utc_offset_seconds() -> jint,
+            fn open_url(url: JString) -> jboolean,
+            fn launch_player_app() -> jboolean,
+            fn leave(),
+            fn save_secret(name: JString, value: jbyte[]) -> jboolean,
+            fn load_secret(name: JString) -> jbyte[],
+            fn delete_secret(name: JString) -> jboolean,
+            fn publish_playback(
+                title: JString,
+                artist: JString,
+                album: JString,
+                artwork_path: JString,
+                duration_ms: jlong,
+                position_ms: jlong,
+                playing: jboolean,
+                liked: jboolean,
+            ),
+            fn end_playback(),
+        },
+    }
 }
+
+pub use java::Platform;
 
 /// The Kotlin side, callable from any thread.
 pub struct System {
     vm: JavaVM,
     platform: Global<Platform<'static>>,
+}
+
+impl fmt::Debug for System {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("System").finish_non_exhaustive()
+    }
 }
 
 impl System {
@@ -138,6 +153,12 @@ impl SecretStore for System {
 pub struct SystemMediaSession {
     system: Arc<System>,
     artwork: Arc<dyn ArtworkFiles>,
+}
+
+impl fmt::Debug for SystemMediaSession {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("SystemMediaSession").finish_non_exhaustive()
+    }
 }
 
 impl SystemMediaSession {

@@ -15,7 +15,7 @@ mod mailbox;
 
 pub use artwork::{ArtworkCache, Download, HttpsDownload};
 pub use clock::{SystemClock, SystemEntropy};
-pub use core::{Core, Endpoints, Platform, Running};
+pub use core::{Core, Endpoints, MediaSessionFactory, Platform, Running};
 pub use jobs::{Order, WorkerPool};
 pub use logging::Discreet;
 pub use mailbox::{Inbox, Mailbox, mailbox};

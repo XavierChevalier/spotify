@@ -106,9 +106,9 @@ export component PlayerPage inherits Rectangle {
         }
 
         // Artwork: swipe sideways to change track, down to close like everywhere else on the page.
+        // Takes the height that the controls leave. In a short window, that may be too little for it.
         Rectangle {
             vertical-stretch: 1;
-            min-height: root.art-size;
             gesture := SwipeGestureHandler {
                 handle-swipe-left: true;
                 handle-swipe-right: true;
@@ -159,10 +159,12 @@ export component PlayerPage inherits Rectangle {
                     duration: self.swiping ? 0ms : Theme.state;
                     easing: Motion.curve;
                 }
+                property <length> side: min(root.art-size, self.height - Theme.gap-l);
                 for step in [-1, 0, 1]: Cover {
+                    visible: gesture.side > 64px;
                     x: (parent.width - self.width) / 2 + step * root.width + gesture.offset;
-                    width: root.art-size;
-                    height: root.art-size;
+                    width: gesture.side;
+                    height: gesture.side;
                     radius: Theme.radius-sheet;
                     // What was before is not known: its place stays blank until it plays.
                     url: step == 0 ? Player.art : step < 0 ? "" : Player.next-art;
@@ -216,7 +218,8 @@ export component PlayerPage inherits Rectangle {
             }
 
             Rectangle {
-                height: 78px;
+                preferred-height: 78px;
+                min-height: 66px;
                 seek := SeekBar {
                     y: Theme.gap-m;
                     progress: Player.progress;
@@ -243,7 +246,8 @@ export component PlayerPage inherits Rectangle {
             }
 
             Rectangle {
-                height: 104px;
+                preferred-height: 104px;
+                min-height: 76px;
                 HorizontalLayout {
                     alignment: space-between;
                     VerticalLayout {

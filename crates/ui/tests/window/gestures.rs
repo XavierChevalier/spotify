@@ -45,6 +45,7 @@ pub const ALL: &[(&str, Test)] = &[
     ("a_sheet_scrolls_in_a_short_window", a_sheet_scrolls_in_a_short_window),
     ("a_sheet_opens_at_its_top", a_sheet_opens_at_its_top),
     ("every_playlist_can_be_chosen", every_playlist_can_be_chosen),
+    ("the_player_fits_in_a_short_window", the_player_fits_in_a_short_window),
     ("pulling_a_page_down_refreshes_it", pulling_a_page_down_refreshes_it),
     ("a_small_or_late_pull_does_nothing", a_small_or_late_pull_does_nothing),
     ("a_finger_that_rests_can_still_scroll", a_finger_that_rests_can_still_scroll),
@@ -605,6 +606,35 @@ fn every_playlist_can_be_chosen(stage: &mut Stage) {
         assert_eq!(stage.intents(), [Intent::CloseSheet], "{height}: dragged by its title");
         stage.draw(ViewUpdate::Sheet(None));
         stage.settle();
+    }
+}
+
+fn the_player_fits_in_a_short_window(stage: &mut Stage) {
+    player(stage, shell());
+    for (width, height, covered) in [
+        (360.0, 640.0, LogicalEdges::new(24.0, 48.0, 0.0, 0.0)),
+        (360.0, 390.0, LogicalEdges::new(28.0, 0.0, 0.0, 0.0)),
+        (360.0, 390.0, LogicalEdges::new(24.0, 48.0, 0.0, 0.0)),
+    ] {
+        stage.resize(width, height, covered);
+        stage.settle();
+        let mut above = ("the system bar", covered.top);
+        for part in ["Close the player", "Marées basses", "Position", "Previous track", "Queue"] {
+            let (top, bottom) = stage.extent_of(part);
+            let (name, end) = above;
+            assert!(top >= end - 0.5, "{height}: {part} starts at {top}, {name} ends at {end}");
+            above = (part, bottom);
+        }
+        let end = height - covered.bottom;
+        assert!(above.1 <= end, "{height}: the last row ends at {}, not at {end}", above.1);
+        for (button, intent) in [
+            ("Pause", Intent::TogglePlay),
+            ("Next track", Intent::Next),
+            ("Queue", Intent::SetQueueOpen(true)),
+        ] {
+            stage.tap(button);
+            assert_eq!(stage.intents(), [intent], "{height}: {button}");
+        }
     }
 }
 

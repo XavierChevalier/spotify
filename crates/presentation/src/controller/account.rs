@@ -109,6 +109,7 @@ impl Controller {
         self.sync_due = None;
         self.page = None;
         self.visit.0 += 1;
+        self.refresh = None;
         self.playback = Arc::new(PlaybackSnapshot::default());
         self.origin = None;
         self.lyrics = LyricsPanel::default();

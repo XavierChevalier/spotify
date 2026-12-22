@@ -1,12 +1,13 @@
 use std::time::Duration;
 
 use sillon_application::{
+    Notice,
     ports::{ArtistDetail, PlaylistDetail, PortError, TimeRange},
     testing::{CatalogCall, LibraryCall, sample},
 };
 use sillon_domain::{MediaUri, Playlist, UserRef};
 use sillon_presentation::{
-    BusyState, CollectionKind, Intent, LibraryItem, Route, SearchFilter, Subtitle, Tab,
+    BusyState, CollectionKind, Intent, LibraryItem, Route, SearchFilter, SearchView, Subtitle, Tab,
 };
 
 use crate::harness::{App, Outside, publish_album, publish_playlist, titles};
@@ -71,9 +72,98 @@ fn a_page_that_was_not_kept_stays_when_it_is_pulled_down_offline() {
     let mut app = App::signed_in(outside);
     app.send(Intent::Open(Route::Artist("ana".into())));
     app.outside.catalog.script.fail(CatalogCall::Artist, PortError::Offline);
+    app.send(Intent::Online(false));
+    app.send(Intent::Online(true));
+    assert_eq!(app.screen().notice, None, "nobody asked for it");
     app.send(Intent::Refresh);
     let page = app.screen().artist;
     assert_eq!((page.busy, page.albums.len()), (BusyState::Ready, 1));
+    assert_eq!(failure(&app), Some(PortError::Offline));
+}
+
+/// What the notice on screen says about something that did not work.
+fn failure(app: &App) -> Option<PortError> {
+    match app.screen().notice?.notice {
+        Notice::ActionFailed(error) => Some(error),
+        other => panic!("{other:?}"),
+    }
+}
+
+#[test]
+fn a_library_that_cannot_be_refreshed_says_so_to_who_asked() {
+    let outside = Outside::default();
+    outside.account.set_liked(sample::tracks("a"));
+    let mut app = App::signed_in(outside);
+    app.send(Intent::SelectTab(Tab::Library));
+    app.outside.account.script.fail(LibraryCall::LikedTracks, PortError::Forbidden);
+    app.send(Intent::Online(false));
+    app.send(Intent::Online(true));
+    assert_eq!(app.screen().notice, None, "nobody asked for it");
+
+    app.send(Intent::Refresh);
+    assert_eq!(failure(&app), Some(PortError::Forbidden));
+    let library = app.screen().library;
+    assert_eq!((library.busy, library.items.len()), (BusyState::Ready, 1));
+
+    let mut app = app.restart();
+    app.send_only(Intent::SelectTab(Tab::Library));
+    app.send_only(Intent::Refresh);
+    app.send_only(Intent::SelectTab(Tab::Listen));
+    app.settle();
+    assert_eq!(app.screen().notice, None, "the user has gone elsewhere");
+}
+
+#[test]
+fn a_service_that_asks_to_slow_down_is_heard_by_who_pulls() {
+    let outside = Outside::default();
+    outside.account.set_liked(sample::tracks("a"));
+    let mut app = App::signed_in(outside);
+    app.send(Intent::Open(Route::LikedTracks));
+    let slow_down = PortError::RateLimited { retry_after: Duration::from_secs(30) };
+    app.outside.account.script.fail(LibraryCall::LikedTracks, slow_down.clone());
+    app.send(Intent::Refresh);
+    assert_eq!(failure(&app), Some(slow_down));
+    let told = app.screen().notice;
+    app.wait(Duration::from_mins(2));
+    assert_eq!(app.screen().notice, told, "the next rounds are automatic");
+}
+
+#[test]
+fn pulling_what_was_kept_says_why_nothing_comes() {
+    let outside = Outside::default();
+    outside.account.set_liked(sample::tracks("a"));
+    outside.account.set_top_tracks(TimeRange::Short, sample::tracks("a"));
+    publish_album(&outside, "x", "a");
+    let mut app = App::signed_in(outside);
+    app.send(Intent::Open(Route::Album("x".into())));
+    // The phone believes that it has a network.
+    app.outside.catalog.script.fail(CatalogCall::Album, PortError::Offline);
+    app.outside.account.script.fail(LibraryCall::LikedTracks, PortError::Offline);
+    app.outside.account.script.fail(LibraryCall::TopTracks, PortError::Offline);
+    assert_eq!(app.screen().notice, None);
+
+    let ask = |app: &mut App, what: &str| {
+        let before = app.screen().notice.map_or(0, |notice| notice.id);
+        app.send(Intent::Refresh);
+        assert_eq!(failure(app), Some(PortError::Offline), "{what}");
+        assert_eq!(app.screen().notice.unwrap().id, before + 1, "{what}: said once");
+        assert!(!app.screen().shell.refreshing, "{what}");
+    };
+    ask(&mut app, "album");
+    assert_eq!(app.screen().collection.tracks.len(), 1);
+    app.send(Intent::Back);
+    ask(&mut app, "home");
+    assert!(!app.screen().home.sections.is_empty());
+    app.send(Intent::SelectTab(Tab::Library));
+    ask(&mut app, "library");
+
+    // An empty page explains itself where its content would be.
+    let told = app.screen().notice;
+    app.send(Intent::Open(Route::Album("unknown".into())));
+    app.outside.catalog.script.fail(CatalogCall::Album, PortError::Offline);
+    app.send(Intent::Refresh);
+    assert!(matches!(app.screen().collection.busy, BusyState::Failed(_)));
+    assert_eq!(app.screen().notice, told);
 }
 
 #[test]
@@ -221,6 +311,50 @@ fn searching_waits_for_a_pause_then_remembers_what_was_useful() {
 }
 
 #[test]
+fn a_pulled_page_shows_that_it_waits_until_the_answer() {
+    let outside = Outside::default();
+    outside.account.set_liked(sample::tracks("a"));
+    outside.account.set_top_tracks(TimeRange::Short, sample::tracks("a"));
+    publish_album(&outside, "x", "a");
+    let mut app = App::signed_in(outside);
+    let waits = |app: &App| app.screen().shell.refreshing;
+    let places = [
+        Intent::SelectTab(Tab::Listen),
+        Intent::SelectTab(Tab::Library),
+        Intent::Open(Route::LikedTracks),
+        Intent::Open(Route::Album("x".into())),
+    ];
+    for place in places {
+        app.send(place.clone());
+        assert!(!waits(&app), "{place:?}: nobody asked for it");
+        app.send_only(Intent::Refresh);
+        assert!(waits(&app), "{place:?}");
+        app.settle();
+        assert!(!waits(&app), "{place:?}: nothing new is an answer too");
+        assert_eq!(app.screen().notice, None, "{place:?}");
+    }
+
+    app.outside.catalog.script.fail(CatalogCall::Album, PortError::Offline);
+    for leave in [Intent::Back, Intent::SignOut] {
+        app.send(Intent::Open(Route::Album("x".into())));
+        app.send_only(Intent::Refresh);
+        app.send_only(leave.clone());
+        assert!(!waits(&app), "{leave:?}");
+        app.settle();
+        assert_eq!(app.screen().notice, None, "{leave:?}: the user has gone elsewhere");
+    }
+}
+
+#[test]
+fn an_empty_page_that_is_tried_again_only_shows_its_own_progress() {
+    let mut app = App::signed_in(Outside::default());
+    app.outside.catalog.script.fail(CatalogCall::Album, PortError::Offline);
+    app.send(Intent::Open(Route::Album("unknown".into())));
+    app.send_only(Intent::Refresh);
+    assert!(!app.screen().shell.refreshing);
+}
+
+#[test]
 fn a_search_without_answer_says_so_and_can_be_tried_again() {
     let mut app = App::signed_in(Outside::default());
     app.send(Intent::SelectTab(Tab::Search));
@@ -230,6 +364,31 @@ fn a_search_without_answer_says_so_and_can_be_tried_again() {
     assert_eq!(app.screen().search.busy, BusyState::Failed(PortError::Offline));
     app.send(Intent::Refresh);
     assert!(app.screen().search.no_match);
+}
+
+#[test]
+fn a_following_page_of_results_that_fails_can_be_asked_for_again() {
+    let outside = Outside::default();
+    for number in 0..40 {
+        outside.catalog.add_track(sample::track(&number.to_string()));
+    }
+    let mut app = App::signed_in(outside);
+    app.send(Intent::SelectTab(Tab::Search));
+    app.send(Intent::QueryChanged("track".into()));
+    app.send(Intent::SubmitQuery);
+    app.send(Intent::SetSearchFilter(SearchFilter::Tracks));
+    let first = app.screen().search;
+    assert_eq!((first.tracks.len(), first.has_more, first.has_failed), (10, true, false));
+
+    app.outside.catalog.script.fail_once(CatalogCall::Search, PortError::Offline);
+    app.send(Intent::LoadMore);
+    let after = app.screen().search;
+    assert!(after.has_failed, "nothing asks again but the user");
+    let after = SearchView { has_failed: false, ..after };
+    assert_eq!(after, first, "what was found stays, and there is still more");
+    app.send(Intent::LoadMore);
+    let search = app.screen().search;
+    assert_eq!((search.tracks.len(), search.has_failed), (20, false));
 }
 
 #[test]

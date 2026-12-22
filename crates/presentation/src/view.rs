@@ -54,6 +54,8 @@ pub struct ShellView {
     pub queue_open: bool,
     pub lyrics_open: bool,
     pub offline: bool,
+    /// The user asked again for what is on screen, which stays there meanwhile.
+    pub refreshing: bool,
 }
 
 /// State of a region that loads its content.
@@ -179,6 +181,8 @@ pub struct SearchView {
     /// The query is not empty and nothing matches.
     pub no_match: bool,
     pub has_more: bool,
+    /// The last page asked for did not come: only the user asks again.
+    pub has_failed: bool,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]

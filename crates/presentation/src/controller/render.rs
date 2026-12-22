@@ -80,6 +80,7 @@ impl Controller {
             queue_open: self.navigation.is_queue_open(),
             lyrics_open: self.navigation.is_lyrics_open(),
             offline: !self.online,
+            refreshing: self.refresh.is_some(),
         }
     }
 

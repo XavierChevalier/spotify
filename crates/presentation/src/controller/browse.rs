@@ -3,7 +3,8 @@
 use std::sync::Arc;
 
 use sillon_application::{
-    library::{Browse, HomePage, MediaItem},
+    Notice,
+    library::{Ending, HomePage, MediaItem},
     ports::{LibraryKind, PortError, PortResult},
 };
 use sillon_domain::MediaUri;
@@ -12,7 +13,7 @@ use super::{Controller, sheet::Sheet};
 use crate::{
     BusyState, Route, Tab,
     library::LibraryTab,
-    message::{Answer, PageContent, Visit},
+    message::{Answer, PageContent, Refresh, Visit},
     page::Page,
     screen::Region,
 };
@@ -21,12 +22,23 @@ impl Controller {
     // --- Home ------------------------------------------------------------------------------------
 
     pub(super) fn load_home(&mut self) {
+        self.show_home(false);
+    }
+
+    /// `insists`: the user asks for the current version, and is told when it does not come.
+    fn show_home(&mut self, insists: bool) {
         self.home.asked_at = self.now();
         if self.home.page.sections.is_empty() {
             self.home.busy = BusyState::Loading;
         }
         let post = self.post();
-        self.cases.home.load(Arc::new(move |result| post(Answer::Home(result).into())));
+        let deliver = Arc::new(move |result| post(Answer::Home(result).into()));
+        if insists {
+            self.await_refresh(Refresh::Home, !self.home.page.sections.is_empty());
+            self.cases.home.refresh(deliver, self.ending(Refresh::Home));
+        } else {
+            self.cases.home.load(deliver);
+        }
         self.touch(&[Region::Home]);
     }
 
@@ -52,14 +64,22 @@ impl Controller {
     }
 
     pub(super) fn load_page(&mut self) {
-        self.load_page_with(&Arc::clone(&self.cases.browse));
+        self.show_page(false);
     }
 
-    fn load_page_with(&mut self, browse: &Arc<Browse>) {
+    /// `insists`: as for the home page.
+    fn show_page(&mut self, insists: bool) {
         self.visit.0 += 1;
         self.touch(&[Region::Page]);
         let Some(route) = self.navigation.page().cloned() else { return };
         let (post, visit) = (self.post(), self.visit);
+        let browse = if insists {
+            let asked = Refresh::Page(visit);
+            self.await_refresh(asked, self.page.as_ref().is_some_and(Page::is_ready));
+            self.cases.browse.insisting(self.ending(asked))
+        } else {
+            Arc::clone(&self.cases.browse)
+        };
         match route {
             Route::Album(id) => browse.album(
                 &id,
@@ -166,6 +186,7 @@ impl Controller {
     }
 
     pub(super) fn synced(&mut self, result: PortResult<()>) {
+        self.refreshed(Refresh::Library, result.clone());
         if let Err(PortError::RateLimited { retry_after }) = result {
             // A large library takes several rounds: what is known so far stays on screen.
             self.sync_due = Some(self.now() + retry_after);
@@ -214,11 +235,34 @@ impl Controller {
             return self.load_lyrics(true);
         }
         match (self.navigation.page(), self.navigation.tab()) {
-            (Some(Route::LikedTracks), _) | (None, Tab::Library) => self.sync(),
-            (Some(_), _) => self.load_page_with(&self.cases.browse.insisting(Arc::new(|_| {}))),
-            (None, Tab::Listen) => self.load_home(),
+            (Some(Route::LikedTracks), _) | (None, Tab::Library) => {
+                self.await_refresh(Refresh::Library, !self.library.is_empty());
+                self.sync();
+            }
+            (Some(_), _) => self.show_page(true),
+            (None, Tab::Listen) => self.show_home(true),
             (None, Tab::Search) if self.search.has_failed() => self.cases.search.more(),
             (None, Tab::Search) => {}
+        }
+    }
+
+    /// Without content on screen, the page itself says that it is loading, or why it failed.
+    fn await_refresh(&mut self, asked: Refresh, keeps_content: bool) {
+        self.refresh = keeps_content.then_some(asked);
+        self.touch(&[Region::Shell]);
+    }
+
+    fn ending(&self, asked: Refresh) -> Ending {
+        let post = self.post();
+        Arc::new(move |outcome| post(Answer::Refreshed(asked, outcome).into()))
+    }
+
+    pub(super) fn refreshed(&mut self, which: Refresh, outcome: PortResult<()>) {
+        if self.refresh.take_if(|asked| *asked == which).is_some() {
+            self.touch(&[Region::Shell]);
+            if let Err(error) = outcome {
+                self.notify(Notice::ActionFailed(error));
+            }
         }
     }
 

@@ -30,12 +30,18 @@ use sillon_presentation::{
 #[derive(Default)]
 pub struct Covers {
     unreachable: AtomicBool,
+    lost: Mutex<BTreeSet<String>>,
     requests: Mutex<Vec<String>>,
 }
 
 impl Covers {
     pub fn set_reachable(&self, reachable: bool) {
         self.unreachable.store(!reachable, Ordering::Relaxed);
+    }
+
+    /// The only pictures that cannot be had.
+    pub fn lose(&self, urls: &[&str]) {
+        *self.lost.lock().unwrap() = urls.iter().map(|url| (*url).to_owned()).collect();
     }
 
     /// Addresses asked for since the last call, in order.
@@ -52,7 +58,9 @@ impl Covers {
 impl ArtworkSource for Covers {
     fn request(&self, url: &str, done: Box<dyn FnOnce(Option<Vec<u8>>) + Send>) {
         self.requests.lock().unwrap().push(url.to_owned());
-        done((!self.unreachable.load(Ordering::Relaxed)).then(|| cover(url)));
+        let missing =
+            self.unreachable.load(Ordering::Relaxed) || self.lost.lock().unwrap().contains(url);
+        done((!missing).then(|| cover(url)));
     }
 }
 
@@ -235,6 +243,17 @@ pub fn own_playlist() -> CollectionView {
         tracks: with_covers(tracks()).into(),
         ..album
     }
+}
+
+/// A playlist whose name and description take several lines.
+pub fn wordy_playlist() -> CollectionView {
+    let mut playlist = own_playlist();
+    playlist.header.title = "Un titre bien trop long pour tenir sur une seule ligne".into();
+    playlist.header.description =
+        "Des morceaux inventés pour marcher longtemps, sans jamais regarder l’heure, jusqu’à ce \
+         que la pluie s’arrête ou que la batterie se vide."
+            .into();
+    playlist
 }
 
 pub fn artist_page() -> ArtistView {

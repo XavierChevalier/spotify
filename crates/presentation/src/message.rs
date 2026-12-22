@@ -36,6 +36,8 @@ pub enum Answer {
     Lyrics(TrackId, PortResult<Option<Arc<Lyrics>>>),
     Devices(PortResult<Vec<Device>>),
     Synced(PortResult<()>),
+    /// How what the user asked for again ended, after its content.
+    Refreshed(Refresh, PortResult<()>),
     /// The tracks of an item that is not open.
     Tracks(Order, PortResult<Contents>),
 }
@@ -43,6 +45,14 @@ pub enum Answer {
 /// Identifies a page opening: the answers to an earlier one are late.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Visit(pub u64);
+
+/// What the user can ask for again.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Refresh {
+    Home,
+    Page(Visit),
+    Library,
+}
 
 /// Identifies tracks asked for in order to do something with them.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]

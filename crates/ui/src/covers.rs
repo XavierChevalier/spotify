@@ -109,11 +109,15 @@ impl Store {
         }
     }
 
-    /// Tells how long to wait before a retry.
-    fn fail(&mut self, url: SharedString) -> Duration {
+    fn fail(&mut self, url: SharedString) {
         self.pending.remove(&url);
         self.failed.insert(url);
-        RETRY_DELAY * 2_u32.pow(self.retries.min(MOST_DOUBLINGS))
+    }
+
+    /// How long to wait before a retry. `None` when nothing has failed.
+    fn retry_delay(&self) -> Option<Duration> {
+        let delay = RETRY_DELAY * 2_u32.pow(self.retries.min(MOST_DOUBLINGS));
+        (!self.failed.is_empty()).then_some(delay)
     }
 
     /// Lets what failed be asked for again. False when nothing had failed.
@@ -146,31 +150,25 @@ pub fn install(window: &AppWindow, source: Arc<dyn ArtworkSource>) {
     });
 
     let weak = window.as_weak();
+    let timer = Rc::new(Timer::default());
     covers.on_arrived({
-        let store = store.clone();
+        let (store, timer) = (store.clone(), timer.clone());
         move |url, image, tint| {
             store.borrow_mut().insert(url, image, tint);
             if let Some(window) = weak.upgrade() {
+                retry_later(&window, &timer, store.borrow().retry_delay());
                 draw_again(&window);
             }
         }
     });
 
     let weak = window.as_weak();
-    let timer = Timer::default();
     covers.on_failed({
         let store = store.clone();
         move |url| {
-            let delay = store.borrow_mut().fail(url);
-            let Some(window) = weak.upgrade() else { return };
-            // Without network, its return decides: see `retry`.
-            if !timer.running() && !Shell::get(&window).get_offline() {
-                let weak = weak.clone();
-                timer.start(TimerMode::SingleShot, delay, move || {
-                    if let Some(window) = weak.upgrade() {
-                        retry(&window);
-                    }
-                });
+            store.borrow_mut().fail(url);
+            if let Some(window) = weak.upgrade() {
+                retry_later(&window, &timer, store.borrow().retry_delay());
             }
         }
     });
@@ -189,6 +187,21 @@ pub fn install(window: &AppWindow, source: Arc<dyn ArtworkSource>) {
     covers.on_tint(move |url, generation, fallback| {
         store.borrow_mut().get(&url, generation).map_or(fallback, |entry| entry.tint)
     });
+}
+
+/// Plans a retry in `delay`, unless one is already planned. A delay that got shorter replaces the
+/// planned one: an image came, so the service answers again.
+fn retry_later(window: &AppWindow, timer: &Timer, delay: Option<Duration>) {
+    // Without network, its return decides: see `retry`.
+    let Some(delay) = delay.filter(|_| !Shell::get(window).get_offline()) else { return };
+    if !timer.running() || timer.interval() > delay {
+        let weak = window.as_weak();
+        timer.start(TimerMode::SingleShot, delay, move || {
+            if let Some(window) = weak.upgrade() {
+                retry(&window);
+            }
+        });
+    }
 }
 
 /// Asks again for the covers on screen that could not be had.
@@ -299,16 +312,19 @@ mod tests {
     #[test]
     fn an_image_that_never_comes_is_asked_for_less_and_less() {
         let mut store = Store::new(10_000);
+        assert_eq!(store.retry_delay(), None, "nothing is missing");
         let mut miss = || {
-            let delay = store.fail("gone".into());
+            store.fail("gone".into());
+            let delay = store.retry_delay().expect("something is missing");
             store.retry();
             delay
         };
         assert_eq!([miss(), miss(), miss()], [RETRY_DELAY, RETRY_DELAY * 2, RETRY_DELAY * 4]);
         let longest = (0..50).map(|_| miss()).max();
         assert!(longest < Some(Duration::from_hours(1)));
+        store.fail("gone".into());
         store.insert("a".into(), square(10), Color::default());
-        assert_eq!(store.fail("b".into()), RETRY_DELAY, "the service answers");
+        assert_eq!(store.retry_delay(), Some(RETRY_DELAY), "the service answers");
     }
 
     #[test]

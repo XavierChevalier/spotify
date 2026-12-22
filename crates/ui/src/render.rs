@@ -47,6 +47,7 @@ fn shell(window: &ui::AppWindow, view: &view::ShellView) {
     shell.set_lyrics_open(view.lyrics_open);
     let back_online = shell.get_offline() && !view.offline;
     shell.set_offline(view.offline);
+    shell.set_refreshing(view.refreshing);
     if back_online {
         covers::retry(window);
     }
@@ -97,6 +98,7 @@ fn search(window: &ui::AppWindow, view: &view::SearchView) {
     search.set_cards(cards(&view.cards));
     search.set_no_match(view.no_match);
     search.set_has_more(view.has_more);
+    search.set_has_failed(view.has_failed);
 }
 
 fn library(window: &ui::AppWindow, view: &view::LibraryView) {

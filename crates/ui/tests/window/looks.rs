@@ -22,6 +22,7 @@ pub const ALL: &[(&str, Test)] = &[
     ("look_home_empty", home_empty),
     ("look_home_offline", home_offline),
     ("look_home_pulled", home_pulled),
+    ("look_home_refreshing", home_refreshing),
     ("look_search", search),
     ("look_recent_searches", recent_searches),
     ("look_no_match", no_match),
@@ -109,6 +110,14 @@ fn home_pulled(stage: &mut Stage) {
     let end = LogicalPosition::new(300.0, 480.0);
     stage.slide(start, end, Duration::from_millis(600));
     stage.compare("home-pulled");
+}
+
+/// Without animations: how far the ring has turned depends on the time.
+fn home_refreshing(stage: &mut Stage) {
+    stage.ui().reduce_motion(true);
+    stage.draw(ViewUpdate::Player(content::player()));
+    let shell = ShellView { refreshing: true, ..shell() };
+    page(stage, shell, ViewUpdate::Home(content::home()), "home-refreshing");
 }
 
 fn search(stage: &mut Stage) {

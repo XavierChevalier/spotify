@@ -126,10 +126,17 @@ impl SearchTab {
             Some(SearchStatus::Failed(error)) => BusyState::Failed(error.clone()),
             Some(SearchStatus::Ready { .. }) => BusyState::Ready,
         };
+        // Under what was found, nothing says that the following page failed: it can be asked for
+        // again like any other.
+        let has_more = match status {
+            Some(SearchStatus::Ready { has_more }) => *has_more,
+            Some(SearchStatus::Failed(_)) => !shows_nothing,
+            None | Some(SearchStatus::Loading) => false,
+        };
         SearchView {
             no_match: !self.is_blank() && shows_nothing && busy == BusyState::Ready,
-            has_more: self.filter != SearchFilter::All
-                && matches!(status, Some(SearchStatus::Ready { has_more: true })),
+            has_more: has_more && self.filter != SearchFilter::All,
+            has_failed: self.has_failed(),
             busy,
             query: Arc::clone(&self.query),
             filter: self.filter,
@@ -239,7 +246,7 @@ mod tests {
         assert_eq!(view(SearchStatus::Loading).busy, BusyState::Loading);
         let offline = view(SearchStatus::Failed(PortError::Offline));
         assert_eq!(offline.busy, BusyState::Failed(PortError::Offline));
-        assert!(!offline.no_match);
+        assert!(!offline.no_match && !offline.has_more, "it offers to try again");
         assert!(view(SearchStatus::Ready { has_more: false }).no_match);
     }
 
@@ -248,5 +255,6 @@ mod tests {
         let view = tab(SearchStatus::Failed(PortError::Offline)).view(Vec::new());
         assert_eq!(view.busy, BusyState::Ready);
         assert!(view.best.is_some());
+        assert!(!view.has_more, "the overview does not grow");
     }
 }

@@ -38,6 +38,8 @@ export global Shell {
     in property <bool> queue-open;
     in property <bool> lyrics-open;
     in property <bool> offline;
+    // What is on screen was asked for again by pulling it down.
+    in property <bool> refreshing;
 
     callback select-tab(Tab);
     callback back();
@@ -135,6 +137,8 @@ export global Search {
     in property <[Card]> cards;
     in property <bool> no-match;
     in property <bool> has-more;
+    // The last page did not come: only the user asks again.
+    in property <bool> has-failed;
 
     callback query-changed(string);
     callback submit();

@@ -1,7 +1,7 @@
 import { Motion, Theme } from "../tokens.slint";
 import { Icons } from "../icons.slint";
 import { Busy, Card, Problem, TrackRow } from "../types.slint";
-import { Items } from "../state.slint";
+import { Items, Shell } from "../state.slint";
 import { Button, ButtonLook, Icon, IconButton } from "controls.slint";
 import { CardTile, TrackRowItem } from "media.slint";
 import { Words } from "words.slint";
@@ -58,7 +58,8 @@ export component Shelf inherits VerticalLayout {
 }
 
 // What a region shows while it has no content: still placeholders, or the reason and a way out.
-export component BusyArea inherits Rectangle {
+// Fills a region of its own; in a page that scrolls, takes the height it needs under the header.
+export component BusyArea inherits VerticalLayout {
     in property <Busy> busy;
     in property <int> rows: 6;
 
@@ -129,6 +130,7 @@ export component BusyArea inherits Rectangle {
 
 // Says why a region is empty when nothing is wrong.
 export component EmptyNote inherits Text {
+    min-height: 144px;
     color: Theme.text-dim;
     font-size: Theme.body;
     horizontal-alignment: center;
@@ -190,7 +192,8 @@ export component PullArea inherits Rectangle {
     private property <bool> pulling;
     private property <length> start;
     private property <length> distance: max(0px, finger.mouse-y - root.start);
-    private property <length> pull: root.dragged && root.pulling ? root.distance / (1 + root.distance / 200px) : 0px;
+    private property <bool> held: root.dragged && root.pulling;
+    private property <length> pull: root.held ? root.distance / (1 + root.distance / 200px) : Shell.refreshing ? 56px : 0px;
     animate pull {
         duration: root.dragged ? 0ms : Theme.state;
         easing: Motion.curve;
@@ -241,9 +244,11 @@ export component PullArea inherits Rectangle {
         }
     }
 
-    // Closes as the finger goes down, and is full when leaving refreshes.
+    // Closes as the finger goes down, and is full when leaving refreshes. Then turns until the answer.
     if root.pull > 0px: Rectangle {
-        private property <angle> turn: min(359.9deg, root.distance / root.reach * 360deg);
+        private property <bool> waits: !root.held && Shell.refreshing;
+        private property <angle> turn: self.waits ? 270deg : min(359.9deg, root.distance / root.reach * 360deg);
+        private property <angle> from: self.waits && !Theme.reduced-motion ? mod(animation-tick(), 900ms) / 900ms * 360deg : 0deg;
         y: root.edge + root.pull - self.height;
         width: 40px;
         height: 40px;
@@ -255,15 +260,15 @@ export component PullArea inherits Rectangle {
             height: 20px;
             viewbox-width: 20;
             viewbox-height: 20;
-            stroke: root.distance >= root.reach ? Theme.accent : Theme.text-dim;
+            stroke: waits || root.distance >= root.reach ? Theme.accent : Theme.text-dim;
             stroke-width: 2.5px;
             MoveTo {
-                x: 10;
-                y: 2;
+                x: 10 + 8 * sin(from);
+                y: 10 - 8 * cos(from);
             }
             ArcTo {
-                x: 10 + 8 * sin(turn);
-                y: 10 - 8 * cos(turn);
+                x: 10 + 8 * sin(from + turn);
+                y: 10 - 8 * cos(from + turn);
                 radius-x: 8;
                 radius-y: 8;
                 sweep: true;

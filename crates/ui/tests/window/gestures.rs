@@ -6,8 +6,9 @@ use i_slint_core::lengths::LogicalEdges;
 use sillon_application::{Notice, ports::PortError};
 use sillon_domain::EntryId;
 use sillon_presentation::{
-    BusyState, CollectionView, Intent, ItemAction, LibraryFilter, NoticeView, OnboardingStep,
-    OnboardingView, Route, SearchFilter, SearchView, SheetView, ShellView, Tab, ViewUpdate,
+    ArtistView, BusyState, CollectionView, Intent, ItemAction, LibraryFilter, NoticeView,
+    OnboardingStep, OnboardingView, Route, SearchFilter, SearchView, SheetView, ShellView, Tab,
+    ViewUpdate,
 };
 use slint::LogicalPosition;
 
@@ -42,6 +43,9 @@ pub const ALL: &[(&str, Test)] = &[
     ("the_page_of_the_browser_can_be_opened_again", the_page_of_the_browser_can_be_opened_again),
     ("side_bars_cover_no_button", side_bars_cover_no_button),
     ("a_sheet_scrolls_in_a_short_window", a_sheet_scrolls_in_a_short_window),
+    ("a_sheet_opens_at_its_top", a_sheet_opens_at_its_top),
+    ("every_playlist_can_be_chosen", every_playlist_can_be_chosen),
+    ("the_player_fits_in_a_short_window", the_player_fits_in_a_short_window),
     ("pulling_a_page_down_refreshes_it", pulling_a_page_down_refreshes_it),
     ("a_small_or_late_pull_does_nothing", a_small_or_late_pull_does_nothing),
     ("a_finger_that_rests_can_still_scroll", a_finger_that_rests_can_still_scroll),
@@ -142,6 +146,13 @@ fn without_animations_everything_is_in_place_at_once(stage: &mut Stage) {
     stage.release(below(PULLED, 160.0));
     stage.wait(Duration::from_millis(16));
     assert!(stage.picture() == before, "nothing is left of the gesture");
+
+    stage.draw(ViewUpdate::Shell(ShellView { refreshing: true, ..shell() }));
+    stage.wait(Duration::from_millis(16));
+    let waiting = stage.picture();
+    assert!(waiting != before, "the answer is awaited");
+    stage.wait(Duration::from_millis(100));
+    assert!(stage.picture() == waiting, "what waits is shown without turning");
 }
 
 fn a_short_drag_does_not_close_the_player(stage: &mut Stage) {
@@ -361,6 +372,16 @@ fn the_end_of_the_results_asks_for_more(stage: &mut Stage) {
         stage.wait(Duration::from_secs(1));
     }
     assert!(stage.intents().contains(&Intent::LoadMore));
+    // The next page fails, with the list at its very end.
+    for _ in 0..2 {
+        results(stage, SearchView { has_more: false, ..found(40) });
+        results(stage, found(40));
+        stage.let_pass(Duration::from_mins(1));
+        assert_eq!(stage.intents(), [], "it is not asked for again by itself");
+        stage.swipe(start, below(start, -500.0), Duration::from_millis(200));
+        stage.settle();
+        assert_eq!(stage.intents(), [Intent::LoadMore], "the user asks again");
+    }
     results(stage, SearchView { has_more: false, ..found(50) });
     stage.intents();
     stage.swipe(start, below(start, -500.0), Duration::from_millis(200));
@@ -376,6 +397,23 @@ fn results_that_do_not_grow_are_left_alone(stage: &mut Stage) {
     results(stage, SearchView { has_more: false, ..found(3) });
     results(stage, found(3));
     assert_eq!(stage.intents(), [], "the next page brought nothing");
+    // Nothing is left to scroll, but the user may still want more. As often as they like.
+    let start = at(195.0, 600.0);
+    for _ in 0..2 {
+        stage.swipe(start, below(start, -200.0), SLOWLY);
+        stage.settle();
+        assert_eq!(stage.intents(), [Intent::LoadMore], "once for the whole gesture");
+        results(stage, SearchView { has_more: false, ..found(3) });
+        results(stage, found(3));
+        assert_eq!(stage.intents(), [], "it failed, or brought nothing again");
+    }
+    results(stage, SearchView { has_failed: true, ..found(2) });
+    assert_eq!(stage.intents(), [], "a service that fails is left alone from the first page");
+    stage.swipe(start, below(start, -200.0), SLOWLY);
+    stage.settle();
+    assert_eq!(stage.intents(), [Intent::LoadMore], "unless the user asks");
+    results(stage, found(3));
+    stage.intents();
 
     stage.tap_at(stage.field("Tracks, artists, albums, playlists"));
     stage.write("é");
@@ -392,32 +430,62 @@ fn results_that_do_not_grow_are_left_alone(stage: &mut Stage) {
     assert_eq!(stage.intents(), [Intent::LoadMore], "another filter starts over");
 }
 
+/// `content` stands for what waits, failed or is empty: it must not hide `header`.
+fn is_below_the_header(stage: &Stage, header: &str, content: &str) {
+    let (_, header) = stage.extent_of(header);
+    let (top, _) = stage.extent_of(content);
+    assert!(top >= header, "{content:?} at {top}, header down to {header}");
+}
+
 fn waiting_never_covers_the_header_of_a_page(stage: &mut Stage) {
-    let known = content::collection();
-    let page = Some(Route::Album("salins".into()));
-    stage.draw(ViewUpdate::Shell(ShellView { page, depth: 1, ..shell() }));
-    let waiting =
-        |busy| ViewUpdate::Collection(CollectionView { busy, tracks: [].into(), ..known.clone() });
-    stage.draw(waiting(BusyState::Loading));
-    stage.settle();
-    let (_, header) = stage.extent_of("Shuffle");
-    let (rows, _) = stage.extent_of("Loading");
-    assert!(rows >= header, "rows at {rows}, header down to {header}");
+    stage.draw(ViewUpdate::Player(content::player()));
+    let show = |route, update| {
+        stage.draw(update);
+        stage.draw(ViewUpdate::Shell(ShellView { page: Some(route), depth: 1, ..shell() }));
+        stage.settle();
+    };
+    let failed = || BusyState::Failed(PortError::Offline);
+    let try_again = || {
+        let start = at(180.0, 440.0);
+        stage.swipe(start, below(start, -340.0), SLOWLY);
+        stage.settle();
+        let (_, end) = stage.extent_of("Try again");
+        let (dock, _) = stage.extent_of("Open the player: Marées basses, Ondine Varel");
+        assert!(end <= dock, "the button goes down to {end}, behind the dock at {dock}");
+        stage.tap("Try again");
+        assert_eq!(stage.intents(), [Intent::Refresh]);
+    };
+    for (width, height, covered) in [
+        (360.0, 640.0, LogicalEdges::new(24.0, 48.0, 0.0, 0.0)),
+        (390.0, 844.0, LogicalEdges::default()),
+    ] {
+        stage.resize(width, height, covered);
+        for known in [content::collection(), content::wordy_playlist()] {
+            let page = |busy| {
+                let view = CollectionView { busy, tracks: [].into(), ..known.clone() };
+                show(Route::Album("salins".into()), ViewUpdate::Collection(view));
+            };
+            page(BusyState::Loading);
+            is_below_the_header(stage, "Shuffle", "Loading");
+            page(failed());
+            is_below_the_header(stage, "Shuffle", "You are offline.");
+            try_again();
 
-    stage.draw(waiting(BusyState::Failed(PortError::Offline)));
-    stage.settle();
-    let (reason, _) = stage.extent_of("You are offline.");
-    assert!(reason >= header, "message at {reason}, header down to {header}");
-    stage.tap("Try again");
-    assert_eq!(stage.intents(), [Intent::Refresh]);
-
-    let page = Some(Route::Artist("ondine".into()));
-    stage.draw(ViewUpdate::Shell(ShellView { page, depth: 1, ..shell() }));
-    stage.draw(ViewUpdate::Artist(content::awaited_artist()));
-    stage.settle();
-    let (_, header) = stage.extent_of("Following");
-    let (rows, _) = stage.extent_of("Loading");
-    assert!(rows >= header, "rows at {rows}, header down to {header}");
+            let mut empty = CollectionView { tracks: [].into(), ..known.clone() };
+            empty.header.track_count = 0;
+            show(Route::Album("salins".into()), ViewUpdate::Collection(empty));
+            is_below_the_header(stage, "Shuffle", "No tracks yet.");
+        }
+        let page = |busy| {
+            let view = ArtistView { busy, ..content::awaited_artist() };
+            show(Route::Artist("ondine".into()), ViewUpdate::Artist(view));
+        };
+        page(BusyState::Loading);
+        is_below_the_header(stage, "Following", "Loading");
+        page(failed());
+        is_below_the_header(stage, "Following", "You are offline.");
+        try_again();
+    }
 }
 
 fn the_page_of_the_browser_can_be_opened_again(stage: &mut Stage) {
@@ -480,6 +548,113 @@ fn a_sheet_scrolls_in_a_short_window(stage: &mut Stage) {
     assert_eq!(stage.intents(), [Intent::CloseSheet], "there is room left to tap outside");
 }
 
+fn a_sheet_opens_at_its_top(stage: &mut Stage) {
+    home(stage);
+    stage.resize(390.0, 360.0, LogicalEdges::new(30.0, 20.0, 0.0, 0.0));
+    let open = |view: SheetView| {
+        stage.draw(ViewUpdate::Sheet(Some(view)));
+        stage.settle();
+    };
+    let start = at(195.0, 320.0);
+    let scroll = || stage.swipe(start, below(start, -50.0), SLOWLY);
+
+    open(content::actions());
+    let first = stage.extent_of("Play next");
+    scroll();
+    assert!(stage.extent_of("Play next") != first, "the menu scrolled");
+    stage.draw(ViewUpdate::Sheet(None));
+    stage.settle();
+    open(content::actions());
+    assert_eq!(stage.extent_of("Play next"), first);
+
+    // One sheet leads to the other.
+    scroll();
+    open(picker());
+    let first = stage.extent_of(&playlist(0));
+    assert!(first.0 > stage.extent_of("New playlist").1 - 1.0);
+    scroll();
+    assert!(stage.extent_of(&playlist(0)) != first, "the playlists scrolled");
+    // Opened again before it has finished to leave.
+    stage.draw(ViewUpdate::Sheet(None));
+    stage.wait(Duration::from_millis(100));
+    open(picker());
+    assert_eq!(stage.extent_of(&playlist(0)), first);
+}
+
+const PLAYLISTS: usize = 20;
+
+fn picker() -> SheetView {
+    let playlists = (0..PLAYLISTS).map(|n| content::album(&format!("Liste{n}"), "Camille"));
+    SheetView::PlaylistPicker { playlists: playlists.collect() }
+}
+
+fn playlist(number: usize) -> String {
+    format!("Liste{number}, Album · Camille · 2024")
+}
+
+fn every_playlist_can_be_chosen(stage: &mut Stage) {
+    home(stage);
+    let last = content::album(&format!("Liste{}", PLAYLISTS - 1), "Camille").uri;
+    for (width, height, covered) in [
+        // Side by side with another app, above or below it.
+        (360.0, 390.0, LogicalEdges::new(24.0, 0.0, 0.0, 0.0)),
+        (360.0, 390.0, LogicalEdges::new(0.0, 48.0, 0.0, 0.0)),
+        (390.0, 844.0, LogicalEdges::default()),
+    ] {
+        stage.resize(width, height, covered);
+        stage.draw(ViewUpdate::Sheet(Some(picker())));
+        stage.settle();
+        assert!(stage.shows(&playlist(0)) && !stage.shows(&playlist(PLAYLISTS - 1)));
+        let title = stage.center_of("Add to a playlist");
+        for _ in 0..15 {
+            let start = at(180.0, height - covered.bottom - 30.0);
+            stage.swipe(start, below(start, -100.0), Duration::from_millis(100));
+            stage.wait(Duration::from_millis(200));
+        }
+        stage.settle();
+        assert!(stage.shows(&playlist(PLAYLISTS - 1)), "{height}: the end is out of reach");
+        let (_, bottom) = stage.extent_of(&playlist(PLAYLISTS - 1));
+        let end = height - covered.bottom;
+        assert!(bottom <= end, "{height}: the last playlist ends at {bottom}, not at {end}");
+        stage.tap(&playlist(PLAYLISTS - 1));
+        assert_eq!(stage.intents(), [Intent::Act(ItemAction::AddTo(last.clone()))], "{height}");
+
+        stage.swipe(title, below(title, 150.0), SLOWLY);
+        assert_eq!(stage.intents(), [Intent::CloseSheet], "{height}: dragged by its title");
+        stage.draw(ViewUpdate::Sheet(None));
+        stage.settle();
+    }
+}
+
+fn the_player_fits_in_a_short_window(stage: &mut Stage) {
+    player(stage, shell());
+    for (width, height, covered) in [
+        (360.0, 640.0, LogicalEdges::new(24.0, 48.0, 0.0, 0.0)),
+        (360.0, 390.0, LogicalEdges::new(28.0, 0.0, 0.0, 0.0)),
+        (360.0, 390.0, LogicalEdges::new(24.0, 48.0, 0.0, 0.0)),
+    ] {
+        stage.resize(width, height, covered);
+        stage.settle();
+        let mut above = ("the system bar", covered.top);
+        for part in ["Close the player", "Marées basses", "Position", "Previous track", "Queue"] {
+            let (top, bottom) = stage.extent_of(part);
+            let (name, end) = above;
+            assert!(top >= end - 0.5, "{height}: {part} starts at {top}, {name} ends at {end}");
+            above = (part, bottom);
+        }
+        let end = height - covered.bottom;
+        assert!(above.1 <= end, "{height}: the last row ends at {}, not at {end}", above.1);
+        for (button, intent) in [
+            ("Pause", Intent::TogglePlay),
+            ("Next track", Intent::Next),
+            ("Queue", Intent::SetQueueOpen(true)),
+        ] {
+            stage.tap(button);
+            assert_eq!(stage.intents(), [intent], "{height}: {button}");
+        }
+    }
+}
+
 /// The pages that can be pulled down.
 fn pages() -> Vec<(&'static str, ShellView, ViewUpdate)> {
     let over = |route| ShellView { page: Some(route), depth: 1, ..shell() };
@@ -508,7 +683,7 @@ const PULLED: LogicalPosition = LogicalPosition::new(300.0, 320.0);
 fn pulling_a_page_down_refreshes_it(stage: &mut Stage) {
     for (name, shell, update) in pages() {
         stage.draw(update);
-        stage.draw(ViewUpdate::Shell(shell));
+        stage.draw(ViewUpdate::Shell(shell.clone()));
         stage.settle();
         let before = stage.picture();
         // A finger never goes perfectly straight.
@@ -518,8 +693,16 @@ fn pulling_a_page_down_refreshes_it(stage: &mut Stage) {
         assert!(stage.picture() != before, "{name}: the page shows that it was understood");
 
         stage.release(end);
+        stage.draw(ViewUpdate::Shell(ShellView { refreshing: true, ..shell.clone() }));
         stage.settle();
         assert_eq!(stage.intents(), [Intent::Refresh], "{name}");
+        let waiting = stage.picture();
+        assert!(waiting != before, "{name}: the answer is awaited");
+        stage.wait(Duration::from_millis(100));
+        assert!(stage.picture() != waiting, "{name}: it turns");
+
+        stage.draw(ViewUpdate::Shell(shell));
+        stage.settle();
         assert!(stage.picture() == before, "{name}: nothing is left of the gesture");
     }
 }

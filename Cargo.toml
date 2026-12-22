@@ -3,9 +3,8 @@ resolver = "3"
 members = ["crates/*"]
 # The Android crate only builds with the NDK; it is built through `scripts/build-apk.sh`.
 default-members = [
-    "crates/domain", "crates/application", "crates/audio", "crates/storage", "crates/subsonic",
-    "crates/local", "crates/media", "crates/presentation", "crates/ui",
-    "crates/runtime", "crates/desktop",
+    "crates/domain", "crates/application", "crates/audio", "crates/storage", "crates/web-api",
+    "crates/session", "crates/presentation", "crates/ui", "crates/runtime", "crates/desktop",
 ]
 
 [workspace.package]
@@ -20,15 +19,14 @@ sillon-domain = { path = "crates/domain" }
 sillon-application = { path = "crates/application" }
 sillon-audio = { path = "crates/audio" }
 sillon-storage = { path = "crates/storage" }
-sillon-subsonic = { path = "crates/subsonic" }
-sillon-local = { path = "crates/local" }
-sillon-media = { path = "crates/media" }
+sillon-web-api = { path = "crates/web-api" }
+sillon-session = { path = "crates/session" }
 sillon-presentation = { path = "crates/presentation" }
 sillon-ui = { path = "crates/ui" }
 sillon-runtime = { path = "crates/runtime" }
 
 thiserror = "2"
-serde = { version = "1", features = ["derive"] }
+serde = { version = "1", features = ["derive", "rc"] }
 serde_json = "1"
 log = "0.4"
 parking_lot = "0.12"
@@ -36,12 +34,22 @@ crossbeam-channel = "0.5"
 zeroize = { version = "1", features = ["derive"] }
 
 rusqlite = { version = "0.44", features = ["bundled"] }
+librespot-core = { version = "0.8.0", default-features = false, features = ["rustls-tls-webpki-roots"] }
+librespot-audio = { version = "0.8.0", default-features = false, features = ["rustls-tls-webpki-roots"] }
+librespot-metadata = { version = "0.8.0", default-features = false, features = ["rustls-tls-webpki-roots"] }
+librespot-protocol = { version = "0.8.0", default-features = false }
+tokio = { version = "1", features = ["rt-multi-thread", "sync", "time"] }
+sha2 = "0.10"
+base64 = "0.22"
+unicode-normalization = "0.1"
+getrandom = "0.3"
+percent-encoding = "2.3"
+protobuf = "3.7"
 ureq = { version = "3.6", default-features = false, features = ["rustls", "gzip"] }
-symphonia = { version = "0.6.1", default-features = false, features = ["opt-simd", "aac", "alac", "flac", "mp3", "vorbis", "pcm", "isomp4", "ogg", "wav", "aiff", "id3v2"] }
+symphonia = { version = "0.6.1", default-features = false, features = ["opt-simd", "flac", "mp3", "vorbis", "pcm", "ogg", "wav"] }
 rubato = "5.1"
 cpal = "0.18"
 rtrb = "0.3"
-lofty = "0.26"
 image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp"] }
 slint = { version = "=1.19.1", default-features = false, features = ["compat-1-2", "std"] }
 slint-build = "=1.19.1"
@@ -91,5 +99,4 @@ strip = "symbols"
 
 [profile.bench]
 inherits = "release"
-panic = "unwind"
 strip = "none"

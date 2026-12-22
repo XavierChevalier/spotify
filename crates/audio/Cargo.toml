@@ -1,0 +1,30 @@
+[package]
+name = "sillon-audio"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[features]
+# Real audio output. Off by default: tests and CI run without a sound card.
+device = ["dep:cpal"]
+
+[dependencies]
+sillon-domain = { workspace = true }
+sillon-application = { workspace = true }
+symphonia = { workspace = true }
+rubato = { workspace = true }
+rtrb = { workspace = true }
+cpal = { workspace = true, optional = true }
+crossbeam-channel = { workspace = true }
+log = { workspace = true }
+parking_lot = { workspace = true }
+
+[dev-dependencies]
+criterion = { workspace = true }
+proptest = { workspace = true }
+sillon-application = { workspace = true, features = ["testing"] }
+
+[lints]
+workspace = true

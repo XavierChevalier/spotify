@@ -1,0 +1,137 @@
+import { Theme } from "../tokens.slint";
+import { Icons } from "../icons.slint";
+import { Home, Items, Section, SectionKind, Shell } from "../state.slint";
+import { Card, Problem } from "../types.slint";
+import { Cover } from "../components/media.slint";
+import { IconButton, Pressable } from "../components/controls.slint";
+import { BusyArea, EmptyNote, PullArea, Shelf } from "../components/layout.slint";
+
+component ResumeTile inherits Rectangle {
+    in property <Card> card;
+    height: 56px;
+    Pressable {
+        width: 100%;
+        height: 100%;
+        label: root.card.title;
+        holdable: true;
+        clicked => {
+            Items.open(root.card.uri);
+        }
+        held => {
+            Items.show-actions(root.card.uri);
+        }
+        Rectangle {
+            border-radius: Theme.radius-card;
+            background: Theme.surface;
+            HorizontalLayout {
+                padding: 6px;
+                padding-right: Theme.gap-m;
+                spacing: 10px;
+                Cover {
+                    width: 44px;
+                    url: root.card.art;
+                    radius: root.card.round ? 22px : 10px;
+                }
+                Text {
+                    horizontal-stretch: 1;
+                    text: root.card.title;
+                    color: Theme.text;
+                    font-size: Theme.caption;
+                    font-weight: Theme.bold;
+                    vertical-alignment: center;
+                    overflow: elide;
+                }
+            }
+        }
+    }
+}
+
+export component HomePage inherits Rectangle {
+    pure function greeting(hour: int) -> string {
+        if hour >= 5 && hour < 12 {
+            return @tr("Good morning");
+        }
+        if hour >= 12 && hour < 18 {
+            return @tr("Good afternoon");
+        }
+        return @tr("Good evening");
+    }
+
+    pure function heading(kind: SectionKind) -> string {
+        if kind == SectionKind.recently-played {
+            return @tr("Played recently");
+        }
+        if kind == SectionKind.on-repeat {
+            return @tr("On repeat");
+        }
+        if kind == SectionKind.your-artists {
+            return @tr("Your artists");
+        }
+        return @tr("Worth another listen");
+    }
+
+    if Home.sections.length == 0: Rectangle {
+        y: Theme.inset-top + 72px;
+        height: root.height - self.y - Theme.dock-height;
+        if Home.busy.loading || Home.busy.problem != Problem.none: BusyArea {
+            busy: Home.busy;
+        }
+        if !Home.busy.loading && Home.busy.problem == Problem.none: EmptyNote {
+            x: Theme.gap-xxl;
+            width: parent.width - 2 * Theme.gap-xxl;
+            text: @tr("What you listen to will show up here.");
+        }
+    }
+
+    PullArea {
+        // Nothing to scroll: what is behind must stay reachable.
+        height: Home.sections.length == 0 ? Theme.inset-top + 72px : root.height;
+        y: 0;
+        content-height: content.preferred-height;
+        content := VerticalLayout {
+            padding-top: Theme.inset-top + Theme.gap-m;
+            padding-bottom: Theme.dock-height + Theme.gap-xl;
+            spacing: Theme.gap-xl;
+
+            HorizontalLayout {
+                padding-left: Theme.gap-l;
+                padding-right: Theme.gap-s;
+                Text {
+                    horizontal-stretch: 1;
+                    text: root.greeting(Home.hour);
+                    color: Theme.text;
+                    font-size: Theme.display;
+                    font-weight: Theme.heavy;
+                    vertical-alignment: center;
+                    accessible-role: text;
+                }
+                IconButton {
+                    icon: Icons.settings-2;
+                    label: @tr("Settings");
+                    tint: Theme.text-dim;
+                    clicked => {
+                        Items.open("sillon:settings");
+                    }
+                }
+            }
+
+            for section in Home.sections: VerticalLayout {
+                spacing: Theme.gap-m;
+                if section.kind == SectionKind.resume: GridLayout {
+                    padding-left: Theme.gap-l;
+                    padding-right: Theme.gap-l;
+                    spacing: Theme.gap-s;
+                    for card[i] in section.cards: ResumeTile {
+                        row: floor(i / 2);
+                        col: mod(i, 2);
+                        card: card;
+                    }
+                }
+                if section.kind != SectionKind.resume: Shelf {
+                    title: root.heading(section.kind);
+                    cards: section.cards;
+                }
+            }
+        }
+    }
+}

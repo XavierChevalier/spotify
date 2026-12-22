@@ -1,0 +1,398 @@
+import { Theme } from "../tokens.slint";
+import { Icons } from "../icons.slint";
+import { Items, Language, PlaybackMode, Preset, Quality, Settings, Shell } from "../state.slint";
+import { Button, ButtonLook, Chip, Icon, Pressable, Toggle } from "../components/controls.slint";
+import { SeekBar } from "../components/groove.slint";
+import { Heading, PageBar } from "../components/layout.slint";
+import { Cover } from "../components/media.slint";
+
+component Group inherits Rectangle {
+    in property <string> title;
+    VerticalLayout {
+        padding-left: Theme.gap-l;
+        padding-right: Theme.gap-l;
+        spacing: Theme.gap-m;
+        Heading {
+            text: root.title;
+        }
+        Rectangle {
+            border-radius: Theme.radius-card;
+            background: Theme.surface;
+            VerticalLayout {
+                padding: Theme.gap-l;
+                padding-top: Theme.gap-m;
+                padding-bottom: Theme.gap-m;
+                spacing: Theme.gap-m;
+                @children
+            }
+        }
+    }
+}
+
+component Label inherits Rectangle {
+    in property <string> text;
+    in property <string> note;
+    VerticalLayout {
+        alignment: center;
+        spacing: 2px;
+        Text {
+            text: root.text;
+            color: Theme.text;
+            wrap: word-wrap;
+        }
+        if root.note != "": Text {
+            text: root.note;
+            color: Theme.text-dim;
+            font-size: Theme.caption;
+            wrap: word-wrap;
+        }
+    }
+}
+
+component SwitchRow inherits Rectangle {
+    in property <string> text;
+    in property <string> note;
+    in property <bool> checked;
+    callback toggled(bool);
+    HorizontalLayout {
+        spacing: Theme.gap-m;
+        Label {
+            horizontal-stretch: 1;
+            text: root.text;
+            note: root.note;
+        }
+        VerticalLayout {
+            alignment: center;
+            Toggle {
+                label: root.text;
+                checked: root.checked;
+                toggled(checked) => {
+                    root.toggled(checked);
+                }
+            }
+        }
+    }
+}
+
+export component SettingsPage inherits Rectangle {
+    flick := Flickable {
+        content-height: content.preferred-height;
+        content := VerticalLayout {
+            padding-top: Theme.inset-top + 64px;
+            padding-bottom: Theme.dock-height + Theme.gap-xl;
+            spacing: Theme.gap-xl;
+
+            HorizontalLayout {
+                padding-left: Theme.gap-l;
+                padding-right: Theme.gap-l;
+                spacing: Theme.gap-l;
+                Cover {
+                    width: 64px;
+                    height: 64px;
+                    radius: 32px;
+                    url: Settings.avatar;
+                    placeholder: Icons.user-round;
+                }
+                Text {
+                    horizontal-stretch: 1;
+                    text: Settings.user-name;
+                    color: Theme.text;
+                    font-size: 24px;
+                    font-weight: Theme.heavy;
+                    vertical-alignment: center;
+                    overflow: elide;
+                }
+            }
+
+            Group {
+                title: @tr("Playback");
+                Label {
+                    text: @tr("Where the music plays");
+                    note: Settings.in-app-refused ? @tr("The service refuses playback inside Sillon for this account. Another player is used.") : !Settings.in-app-enabled ? @tr("Sillon drives the official app or a speaker.") : @tr("Automatic plays inside Sillon when your account allows it.");
+                }
+                if Settings.in-app-enabled: HorizontalLayout {
+                    alignment: start;
+                    spacing: Theme.gap-s;
+                    for entry in [
+                        { mode: PlaybackMode.automatic, text: @tr("Automatic") },
+                        { mode: PlaybackMode.in-app, text: @tr("In Sillon") },
+                        { mode: PlaybackMode.remote, text: @tr("Another player") },
+                    ]: Chip {
+                        text: entry.text;
+                        selected: Settings.mode == entry.mode;
+                        clicked => {
+                            Settings.set-mode(entry.mode);
+                        }
+                    }
+                }
+                if !Settings.in-app-enabled: Button {
+                    look: ButtonLook.quiet;
+                    text: @tr("Play inside Sillon");
+                    clicked => {
+                        Settings.enable-in-app();
+                    }
+                }
+                SwitchRow {
+                    text: @tr("Keep the music going");
+                    note: @tr("Plays similar tracks when the queue ends.");
+                    checked: Settings.autoplay;
+                    toggled(on) => {
+                        Settings.set-autoplay(on);
+                    }
+                }
+            }
+
+            if Settings.in-app-enabled: Group {
+                title: @tr("Sound inside Sillon");
+                Label {
+                    text: @tr("Quality");
+                    note: @tr("High uses about 150 MB an hour, normal 75 MB, low 45 MB.");
+                }
+                HorizontalLayout {
+                    alignment: start;
+                    spacing: Theme.gap-s;
+                    for entry in [
+                        { quality: Quality.low, text: @tr("Low") },
+                        { quality: Quality.normal, text: @tr("Normal") },
+                        { quality: Quality.high, text: @tr("High") },
+                    ]: Chip {
+                        text: entry.text;
+                        selected: Settings.quality == entry.quality;
+                        clicked => {
+                            Settings.set-quality(entry.quality);
+                        }
+                    }
+                }
+                Label {
+                    text: Settings.crossfade-seconds == 0 ? @tr("No crossfade") : @tr("Crossfade of {n} second" | "Crossfade of {n} seconds" % Settings.crossfade-seconds);
+                }
+                SeekBar {
+                    label: @tr("Crossfade");
+                    progress: Settings.crossfade-seconds / 12;
+                    seek(target) => {
+                        Settings.set-crossfade(round(target * 12));
+                    }
+                }
+                SwitchRow {
+                    text: @tr("Same volume for every track");
+                    checked: Settings.normalize;
+                    toggled(on) => {
+                        Settings.set-normalize(on);
+                    }
+                }
+                SwitchRow {
+                    text: @tr("Mono");
+                    note: @tr("Both channels in each ear.");
+                    checked: Settings.mono;
+                    toggled(on) => {
+                        Settings.set-mono(on);
+                    }
+                }
+                Button {
+                    look: ButtonLook.quiet;
+                    icon: Icons.sliders-horizontal;
+                    text: @tr("Equalizer");
+                    clicked => {
+                        Items.open("sillon:equalizer");
+                    }
+                }
+            }
+
+            Group {
+                title: @tr("Application");
+                Label {
+                    text: @tr("Language");
+                }
+                HorizontalLayout {
+                    alignment: start;
+                    spacing: Theme.gap-s;
+                    for entry in [
+                        { language: Language.system, text: @tr("System") },
+                        { language: Language.french, text: "Français" },
+                        { language: Language.english, text: "English" },
+                    ]: Chip {
+                        text: entry.text;
+                        selected: Settings.language == entry.language;
+                        clicked => {
+                            Settings.set-language(entry.language);
+                        }
+                    }
+                }
+                Label {
+                    text: @tr("Space for the cache");
+                    note: @tr("Tracks already heard start faster. They stay encrypted and are not available offline.");
+                }
+                HorizontalLayout {
+                    alignment: start;
+                    spacing: Theme.gap-s;
+                    for megabytes in [256, 512, 1024, 2048]: Chip {
+                        text: megabytes < 1024 ? @tr("{} MB", megabytes) : @tr("{} GB", megabytes / 1024);
+                        selected: Settings.cache-limit-mb == megabytes;
+                        clicked => {
+                            Settings.set-cache-limit(megabytes);
+                        }
+                    }
+                }
+                Button {
+                    look: ButtonLook.quiet;
+                    text: @tr("Empty the cache");
+                    clicked => {
+                        Settings.clear-cache();
+                    }
+                }
+            }
+
+            VerticalLayout {
+                padding-left: Theme.gap-l;
+                padding-right: Theme.gap-l;
+                spacing: Theme.gap-l;
+                Button {
+                    look: ButtonLook.danger;
+                    icon: Icons.log-out;
+                    text: @tr("Sign out");
+                    clicked => {
+                        Settings.sign-out();
+                    }
+                }
+                Text {
+                    text: @tr("Sillon {} is free software (GPL-3.0). It is not made or endorsed by Spotify.", Settings.version);
+                    color: Theme.text-dim;
+                    font-size: Theme.caption;
+                    horizontal-alignment: center;
+                    wrap: word-wrap;
+                }
+            }
+        }
+    }
+
+    PageBar {
+        y: 0;
+        title: @tr("Settings");
+        solid: 1;
+        back => {
+            Shell.back();
+        }
+    }
+}
+
+component BandSlider inherits Rectangle {
+    in property <string> name;
+    in property <int> band;
+    private property <float> gain: Settings.bands[root.band];
+    private property <float> pending;
+    private property <float> shown: area.pressed ? root.pending : root.gain;
+    private property <length> travel: root.height - 56px;
+
+    horizontal-stretch: 1;
+    accessible-role: slider;
+    accessible-label: root.name;
+    accessible-value: round(root.shown);
+    accessible-value-minimum: -12;
+    accessible-value-maximum: 12;
+    accessible-value-step: 1;
+    accessible-action-increment => {
+        Settings.set-band(root.band, min(12, root.gain + 1));
+    }
+    accessible-action-decrement => {
+        Settings.set-band(root.band, max(-12, root.gain - 1));
+    }
+
+    Rectangle {
+        y: 0;
+        width: 4px;
+        height: root.travel;
+        border-radius: 2px;
+        background: Theme.surface-high;
+        Rectangle {
+            property <length> middle: parent.height / 2;
+            property <length> reach: parent.height / 2 * abs(root.shown) / 12;
+            y: root.shown > 0 ? self.middle - self.reach : self.middle;
+            height: self.reach;
+            background: Theme.accent;
+        }
+    }
+    Rectangle {
+        y: root.travel * (0.5 - root.shown / 24) - self.height / 2;
+        width: 22px;
+        height: 22px;
+        border-radius: 11px;
+        background: Theme.text;
+    }
+    Text {
+        y: root.height - 44px;
+        text: (root.shown > 0 ? "+" : "") + round(root.shown);
+        color: Theme.text;
+        font-size: Theme.caption;
+        font-weight: Theme.bold;
+    }
+    Text {
+        y: root.height - 22px;
+        text: root.name;
+        color: Theme.text-dim;
+        font-size: 12px;
+    }
+    area := TouchArea {
+        function follow() {
+            root.pending = clamp((0.5 - self.mouse-y / root.travel) * 24, -12, 12);
+            Settings.set-band(root.band, root.pending);
+        }
+        pointer-event(event) => {
+            if event.kind == PointerEventKind.down {
+                self.follow();
+            }
+        }
+        moved => {
+            self.follow();
+        }
+    }
+}
+
+export component EqualizerPage inherits Rectangle {
+    VerticalLayout {
+        padding-top: Theme.inset-top + 72px;
+        padding-bottom: Theme.dock-height + Theme.gap-xl;
+        spacing: Theme.gap-xl;
+        Flickable {
+            height: 36px;
+            content-width: presets.preferred-width;
+            presets := HorizontalLayout {
+                padding-left: Theme.gap-l;
+                padding-right: Theme.gap-l;
+                spacing: Theme.gap-s;
+                for entry in [
+                    { preset: Preset.flat, text: @tr("Flat") },
+                    { preset: Preset.bass, text: @tr("Bass") },
+                    { preset: Preset.treble, text: @tr("Treble") },
+                    { preset: Preset.voice, text: @tr("Voice") },
+                    { preset: Preset.acoustic, text: @tr("Acoustic") },
+                    { preset: Preset.electronic, text: @tr("Electronic") },
+                    { preset: Preset.night, text: @tr("Night") },
+                ]: Chip {
+                    text: entry.text;
+                    selected: Settings.preset == entry.preset;
+                    clicked => {
+                        Settings.set-preset(entry.preset);
+                    }
+                }
+            }
+        }
+        HorizontalLayout {
+            vertical-stretch: 1;
+            padding-left: Theme.gap-m;
+            padding-right: Theme.gap-m;
+            for name[i] in ["63", "160", "400", "1k", "2.5k", "6.3k", "14k"]: BandSlider {
+                name: name;
+                band: i;
+            }
+        }
+    }
+
+    PageBar {
+        y: 0;
+        title: @tr("Equalizer");
+        solid: 1;
+        back => {
+            Shell.back();
+        }
+    }
+}

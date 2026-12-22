@@ -1,0 +1,30 @@
+[package]
+name = "sillon-storage"
+description = "SQLite copy of the library, page cache and application state."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+sillon-domain = { workspace = true }
+sillon-application = { workspace = true }
+rusqlite = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+parking_lot = { workspace = true }
+log = { workspace = true }
+
+[dev-dependencies]
+criterion = { workspace = true }
+proptest = { workspace = true }
+tempfile = { workspace = true }
+sillon-application = { workspace = true, features = ["testing"] }
+
+[[bench]]
+name = "library"
+harness = false
+
+[lints]
+workspace = true

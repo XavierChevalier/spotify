@@ -1,0 +1,38 @@
+[package]
+name = "sillon-runtime"
+description = "Composition root: system services, and the wiring of adapters to use cases."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+sillon-application = { workspace = true }
+sillon-audio = { workspace = true }
+sillon-presentation = { workspace = true }
+sillon-session = { workspace = true }
+sillon-storage = { workspace = true }
+sillon-web-api = { workspace = true }
+getrandom = { workspace = true }
+log = { workspace = true }
+parking_lot = { workspace = true }
+rustls = { workspace = true }
+sha2 = { workspace = true }
+ureq = { workspace = true }
+
+[dev-dependencies]
+criterion = { workspace = true }
+sillon-application = { workspace = true, features = ["testing"] }
+sillon-audio = { workspace = true, features = ["testing"] }
+sillon-domain = { workspace = true }
+serde_json = { workspace = true }
+tempfile = { workspace = true }
+tiny_http = { workspace = true }
+
+[[bench]]
+name = "startup"
+harness = false
+
+[lints]
+workspace = true

@@ -1,0 +1,140 @@
+import { Theme } from "../tokens.slint";
+import { Icons } from "../icons.slint";
+import { Artist, Items, Shell } from "../state.slint";
+import { Problem } from "../types.slint";
+import { Button, ButtonLook, IconButton } from "../components/controls.slint";
+import { BusyArea, PageBar, PullArea, SectionHeading, Shelf } from "../components/layout.slint";
+import { Cover, TrackRowItem } from "../components/media.slint";
+import { PlayAll } from "collection.slint";
+
+export component ArtistPage inherits Rectangle {
+    private property <length> hero: min(root.width * 0.86, 380px);
+    private property <length> scrolled: list.scrolled;
+
+    // The portrait moves at half speed and grows when pulled.
+    Rectangle {
+        y: 0;
+        height: max(0px, root.hero - root.scrolled);
+        clip: true;
+        Cover {
+            y: min(0px, -root.scrolled / 2);
+            height: root.hero + max(0px, -root.scrolled);
+            url: Artist.art;
+            radius: 0px;
+            placeholder: Icons.user-round;
+        }
+    }
+
+    // Outside the clip and past its edge: a picture that ends inside a pixel would show through as
+    // a thin line.
+    Rectangle {
+        y: 0;
+        height: max(0px, root.hero - root.scrolled) + 2px;
+        background: @linear-gradient(180deg, #0F0D1266 0%, transparent 30%, Theme.ink 97%);
+    }
+
+    list := PullArea {
+        content-height: content.preferred-height;
+        content := VerticalLayout {
+            padding-bottom: Theme.dock-height + Theme.gap-xl;
+            spacing: Theme.gap-xl;
+            VerticalLayout {
+                Rectangle {
+                    height: root.hero - 72px;
+                }
+                HorizontalLayout {
+                    padding-left: Theme.gap-l;
+                    padding-right: Theme.gap-l;
+                    Text {
+                        height: 72px;
+                        horizontal-stretch: 1;
+                        text: Artist.name;
+                        color: Theme.text;
+                        font-size: 36px;
+                        font-weight: Theme.heavy;
+                        vertical-alignment: center;
+                        overflow: elide;
+                    }
+                }
+                HorizontalLayout {
+                    padding-left: Theme.gap-l;
+                    padding-right: Theme.gap-l;
+                    spacing: Theme.gap-s;
+                    VerticalLayout {
+                        alignment: center;
+                        Button {
+                            look: ButtonLook.quiet;
+                            text: Artist.followed ? @tr("Following") : @tr("Follow");
+                            icon: Artist.followed ? Icons.check : Icons.plus;
+                            clicked => {
+                                Items.toggle-like(Artist.uri);
+                            }
+                        }
+                    }
+                    Rectangle {
+                        horizontal-stretch: 1;
+                    }
+                    VerticalLayout {
+                        alignment: center;
+                        IconButton {
+                            icon: Icons.shuffle;
+                            label: @tr("Shuffle");
+                            clicked => {
+                                Items.play-all(Artist.uri, true);
+                            }
+                        }
+                    }
+                    PlayAll {
+                        uri: Artist.uri;
+                        playing: Artist.playing;
+                    }
+                }
+            }
+            if Artist.busy.loading || Artist.busy.problem != Problem.none: BusyArea {
+                busy: Artist.busy;
+                rows: 4;
+            }
+            if Artist.popular.length > 0: VerticalLayout {
+                spacing: Theme.gap-s;
+                SectionHeading {
+                    text: @tr("Most played");
+                }
+                VerticalLayout {
+                    for track[i] in Artist.popular: TrackRowItem {
+                        track: track;
+                        play => {
+                            Items.play-row(i);
+                        }
+                        more => {
+                            Items.show-actions(track.uri);
+                        }
+                    }
+                }
+            }
+            if Artist.albums.length > 0: Shelf {
+                title: @tr("Albums");
+                cards: Artist.albums;
+            }
+            if Artist.singles.length > 0: Shelf {
+                title: @tr("Singles and EPs");
+                cards: Artist.singles;
+            }
+            if Artist.related.length > 0: Shelf {
+                title: @tr("Close to {}", Artist.name);
+                cards: Artist.related;
+            }
+        }
+    }
+
+    PageBar {
+        y: 0;
+        title: Artist.name;
+        solid: root.scrolled > root.hero - 60px ? 1 : 0;
+        animate solid {
+            duration: Theme.state;
+        }
+        back => {
+            Shell.back();
+        }
+    }
+}

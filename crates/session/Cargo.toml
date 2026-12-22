@@ -1,0 +1,31 @@
+[package]
+name = "sillon-session"
+description = "librespot adapter: audio streams, lyrics, radio and artist insights."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+sillon-domain = { workspace = true }
+sillon-application = { workspace = true }
+librespot-core = { workspace = true }
+librespot-audio = { workspace = true }
+librespot-protocol = { workspace = true }
+protobuf = { workspace = true }
+# Same version and backend as librespot: only used to choose the TLS backend, see `live.rs`.
+rustls = { workspace = true }
+tokio = { workspace = true, features = ["macros"] }
+serde = { workspace = true }
+serde_json = { workspace = true }
+parking_lot = { workspace = true }
+log = { workspace = true }
+
+[dev-dependencies]
+tempfile = { workspace = true }
+proptest = { workspace = true }
+sillon-application = { workspace = true, features = ["testing"] }
+
+[lints]
+workspace = true

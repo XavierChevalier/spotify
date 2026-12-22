@@ -1,0 +1,27 @@
+[package]
+name = "sillon-application"
+description = "Use cases of Sillon and the ports they need. Knows the domain, no adapter."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[features]
+# In-memory fakes of every port, for the tests of this crate and of the crates above it.
+testing = []
+
+[dependencies]
+sillon-domain = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+thiserror = { workspace = true }
+log = { workspace = true }
+parking_lot = { workspace = true }
+zeroize = { workspace = true }
+
+[dev-dependencies]
+proptest = { workspace = true }
+
+[lints]
+workspace = true

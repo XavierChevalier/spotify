@@ -1,0 +1,55 @@
+[package]
+name = "sillon-android"
+description = "Android entry point: JNI bridge and system ports."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lib]
+name = "sillon"
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+sillon-application = { workspace = true }
+sillon-domain = { workspace = true }
+jni = "0.22.4"
+log = { workspace = true }
+
+[target.'cfg(target_os = "android")'.dependencies]
+parking_lot = { workspace = true }
+sillon-audio = { workspace = true, features = ["device"] }
+sillon-presentation = { workspace = true }
+sillon-runtime = { workspace = true }
+sillon-ui = { workspace = true }
+slint = { workspace = true, features = ["backend-android-activity-06"] }
+android_logger = { version = "0.15", default-features = false }
+
+# This crate is the border with Java: exported symbols and `android_main` need `unsafe` attributes.
+# Everything else about lints matches the workspace.
+[lints.rust]
+unsafe_code = "deny"
+unused_must_use = "deny"
+missing_debug_implementations = "warn"
+
+[lints.clippy]
+all = { level = "deny", priority = -1 }
+pedantic = { level = "warn", priority = -1 }
+unwrap_used = "deny"
+expect_used = "warn"
+panic = "warn"
+dbg_macro = "deny"
+todo = "deny"
+module_name_repetitions = "allow"
+missing_errors_doc = "allow"
+missing_panics_doc = "allow"
+must_use_candidate = "allow"
+cast_precision_loss = "allow"
+cast_possible_truncation = "allow"
+cast_sign_loss = "allow"
+similar_names = "allow"
+too_many_lines = "allow"
+
+[target.'cfg(not(target_os = "android"))'.dev-dependencies]
+jni = { version = "0.22.4", features = ["invocation"] }

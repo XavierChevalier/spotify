@@ -1,0 +1,75 @@
+import { Origin, Problem, Subtitle, SubtitleKind } from "../types.slint";
+
+// Sentences shared by several pages.
+export global Words {
+    public pure function subtitle(value: Subtitle) -> string {
+        if value.kind == SubtitleKind.album {
+            return joined(@tr("Album"), value.text, value.year);
+        }
+        if value.kind == SubtitleKind.single {
+            return joined(@tr("Single"), value.text, value.year);
+        }
+        if value.kind == SubtitleKind.compilation {
+            return joined(@tr("Compilation"), value.text, value.year);
+        }
+        if value.kind == SubtitleKind.playlist {
+            return joined(@tr("Playlist"), value.text, 0);
+        }
+        if value.kind == SubtitleKind.artist {
+            return @tr("Artist");
+        }
+        if value.kind == SubtitleKind.track-count {
+            return @tr("{n} track" | "{n} tracks" % value.count);
+        }
+        return value.text;
+    }
+
+    pure function joined(kind: string, text: string, year: int) -> string {
+        return kind + (text == "" ? "" : " · " + text) + (year == 0 ? "" : " · " + year);
+    }
+
+    public pure function origin(kind: Origin, name: string) -> string {
+        if kind == Origin.liked-tracks {
+            return @tr("Liked tracks");
+        }
+        if kind == Origin.radio {
+            return @tr("Similar tracks");
+        }
+        return name;
+    }
+
+    public pure function next-from(kind: Origin, name: string) -> string {
+        return kind == Origin.none ? @tr("Next") : @tr("Next from {}", origin(kind, name));
+    }
+
+    public pure function problem(value: Problem) -> string {
+        if value == Problem.offline {
+            return @tr("You are offline.");
+        }
+        if value == Problem.unauthorized {
+            return @tr("Your session has expired. Sign in again.");
+        }
+        if value == Problem.premium-required {
+            return @tr("This needs a Premium account.");
+        }
+        if value == Problem.rate-limited {
+            return @tr("Too many requests. Try again in a moment.");
+        }
+        if value == Problem.not-found {
+            return @tr("This is no longer available.");
+        }
+        if value == Problem.forbidden {
+            return @tr("The service does not share this content.");
+        }
+        if value == Problem.unsupported {
+            return @tr("This is not available with your account.");
+        }
+        if value == Problem.no-device {
+            return @tr("No player is open.");
+        }
+        if value == Problem.refused {
+            return @tr("Playing inside Sillon is not available for your account.");
+        }
+        return @tr("Something went wrong.");
+    }
+}

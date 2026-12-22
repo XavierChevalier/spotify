@@ -1,0 +1,162 @@
+import { Theme } from "../tokens.slint";
+import { Icons } from "../icons.slint";
+import { Lyrics, Player, PlayState, Shell } from "../state.slint";
+import { Problem } from "../types.slint";
+import { IconButton } from "../components/controls.slint";
+import { SeekBar } from "../components/groove.slint";
+import { BusyArea } from "../components/layout.slint";
+import { Covers } from "../components/media.slint";
+
+export component LyricsPage inherits Rectangle {
+    private property <color> tint: Covers.tint(Player.art, Covers.generation, Theme.tint);
+    animate tint {
+        duration: Theme.screen;
+    }
+
+    // The list follows the active line until the user scrolls; it takes over again after a while.
+    private property <bool> follows: true;
+    function follow() {
+        if root.follows {
+            flick.scroll-to({ x: 0px, y: flick.goal }, Theme.reduced-motion ? ScrollBehavior.instant : ScrollBehavior.smooth);
+        }
+    }
+    changed follows => {
+        root.follow();
+    }
+
+    Rectangle {
+        background: @linear-gradient(180deg, root.tint 0%, Theme.ink 100%);
+    }
+
+    pause := Timer {
+        interval: 4s;
+        running: !root.follows && Lyrics.synced;
+        triggered => {
+            root.follows = true;
+        }
+    }
+
+    VerticalLayout {
+        padding-top: Theme.inset-top + Theme.gap-xs;
+        padding-bottom: Theme.inset-bottom + Theme.gap-m;
+
+        HorizontalLayout {
+            padding-left: Theme.gap-xs;
+            padding-right: Theme.gap-xs + Theme.touch;
+            IconButton {
+                icon: Icons.chevron-down;
+                label: @tr("Close the lyrics");
+                clicked => {
+                    Shell.set-lyrics-open(false);
+                }
+            }
+            VerticalLayout {
+                horizontal-stretch: 1;
+                alignment: center;
+                Text {
+                    text: Player.title;
+                    color: Theme.text;
+                    font-weight: Theme.bold;
+                    horizontal-alignment: center;
+                    overflow: elide;
+                }
+                Text {
+                    text: Player.artists;
+                    color: Theme.text-dim;
+                    font-size: Theme.caption;
+                    horizontal-alignment: center;
+                    overflow: elide;
+                }
+            }
+        }
+
+        Rectangle {
+            vertical-stretch: 1;
+            clip: true;
+
+            flick := Flickable {
+                y: 0;
+                height: parent.height;
+                property <length> active-top: 0px;
+                property <length> goal: !Lyrics.synced || Lyrics.active < 0 ? 0px : clamp(self.active-top - self.height * 0.32, 0px, max(0px, self.content-height - self.height));
+                // Not a binding of `content-y`: the first touch would remove it.
+                changed goal => {
+                    root.follow();
+                }
+                content-height: lines.preferred-height;
+                flicked => {
+                    root.follows = false;
+                    pause.restart();
+                }
+                lines := VerticalLayout {
+                    padding: Theme.gap-xl;
+                    padding-bottom: root.height * 0.4;
+                    spacing: Theme.gap-l;
+                    alignment: start;
+                    for line[i] in Lyrics.lines: Text {
+                        property <bool> active: i == Lyrics.active;
+                        function reveal() {
+                            if self.active {
+                                flick.active-top = self.y;
+                            }
+                        }
+                        init => {
+                            self.reveal();
+                        }
+                        changed active => {
+                            self.reveal();
+                        }
+                        text: line;
+                        color: Theme.text;
+                        opacity: !Lyrics.synced || self.active ? 1 : i < Lyrics.active ? 0.35 : 0.55;
+                        font-size: 24px;
+                        font-weight: Theme.heavy;
+                        wrap: word-wrap;
+                        animate opacity {
+                            duration: Theme.state;
+                        }
+                        TouchArea {
+                            enabled: Lyrics.synced;
+                            clicked => {
+                                Lyrics.seek-line(i);
+                                root.follows = true;
+                            }
+                        }
+                    }
+                    if Lyrics.provider != "": Text {
+                        text: @tr("Lyrics provided by {}", Lyrics.provider);
+                        color: Theme.text-dim;
+                        font-size: Theme.caption;
+                        wrap: word-wrap;
+                    }
+                }
+            }
+
+            if Lyrics.busy.loading || Lyrics.busy.problem != Problem.none: BusyArea {
+                busy: Lyrics.busy;
+            }
+        }
+
+        HorizontalLayout {
+            padding-left: Theme.gap-xl;
+            padding-right: Theme.gap-l;
+            spacing: Theme.gap-m;
+            SeekBar {
+                horizontal-stretch: 1;
+                progress: Player.progress;
+                playing: Player.state == PlayState.playing;
+                label: @tr("Position");
+                seek(target) => {
+                    Player.seek(target);
+                }
+            }
+            IconButton {
+                icon: Player.state == PlayState.playing ? Icons.pause-solid : Icons.play-solid;
+                label: Player.state == PlayState.playing ? @tr("Pause") : @tr("Play");
+                clicked => {
+                    Player.toggle();
+                }
+            }
+        }
+    }
+}

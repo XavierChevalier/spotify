@@ -1,0 +1,63 @@
+[package]
+name = "sillon-ui"
+description = "Slint interface of Sillon: components, pages and view model binding."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+sillon-domain = { workspace = true }
+sillon-application = { workspace = true }
+sillon-presentation = { workspace = true }
+slint = { workspace = true, features = ["renderer-skia"] }
+image = { workspace = true }
+log = { workspace = true }
+parking_lot = { workspace = true }
+
+[build-dependencies]
+slint-build = { workspace = true }
+
+[dev-dependencies]
+i-slint-backend-testing = { workspace = true }
+# Only the backends of Slint can open a keyboard or announce a camera cutout: the tests play one.
+i-slint-core = { version = "=1.19.1", default-features = false }
+sillon-application = { workspace = true, features = ["testing"] }
+criterion = { workspace = true }
+proptest = { workspace = true }
+libtest-mimic = "0.8"
+
+# One process, one thread: see `tests/window/main.rs`.
+[[test]]
+name = "window"
+harness = false
+
+[[bench]]
+name = "window"
+harness = false
+
+# The code Slint generates is inlined in this crate and allows itself `unsafe`, which `forbid` does
+# not let it do. Everything else about lints matches the workspace.
+[lints.rust]
+unsafe_code = "deny"
+unused_must_use = "deny"
+missing_debug_implementations = "warn"
+
+[lints.clippy]
+all = { level = "deny", priority = -1 }
+pedantic = { level = "warn", priority = -1 }
+unwrap_used = "deny"
+expect_used = "warn"
+panic = "warn"
+dbg_macro = "deny"
+todo = "deny"
+module_name_repetitions = "allow"
+missing_errors_doc = "allow"
+missing_panics_doc = "allow"
+must_use_candidate = "allow"
+cast_precision_loss = "allow"
+cast_possible_truncation = "allow"
+cast_sign_loss = "allow"
+similar_names = "allow"
+too_many_lines = "allow"

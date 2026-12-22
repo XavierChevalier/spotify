@@ -1,0 +1,353 @@
+import { Motion, Theme } from "../tokens.slint";
+import { Icons } from "../icons.slint";
+import { Items, Player, PlayState, Repeat, Shell } from "../state.slint";
+import { Cover, Covers } from "../components/media.slint";
+import { Origin } from "../types.slint";
+import { Icon, IconButton, Pressable } from "../components/controls.slint";
+import { SeekBar } from "../components/groove.slint";
+import { Words } from "../components/words.slint";
+
+component PlayButton inherits Rectangle {
+    width: 76px;
+    height: 76px;
+    Pressable {
+        width: 100%;
+        height: 100%;
+        depth: 0.92;
+        label: Player.state == PlayState.playing ? @tr("Pause") : @tr("Play");
+        clicked => {
+            Player.toggle();
+        }
+        Rectangle {
+            border-radius: self.width / 2;
+            background: Theme.accent;
+            Icon {
+                x: (parent.width - self.width) / 2 + (Player.state == PlayState.paused || Player.state == PlayState.idle ? 2px : 0px);
+                source: Player.state == PlayState.playing || Player.state == PlayState.buffering ? Icons.pause-solid : Icons.play-solid;
+                size: 32px;
+                colorize: Theme.on-accent;
+            }
+        }
+    }
+}
+
+export component PlayerPage inherits Rectangle {
+    private property <color> tint: Covers.tint(Player.art, Covers.generation, Theme.tint);
+    animate tint {
+        duration: Theme.screen;
+    }
+
+    // Drag down to close: reported to the app window, which owns the transition.
+    callback drag-started();
+    callback dragged(length);
+    callback drag-ended(length);
+
+    private property <length> swipe-x;
+    private property <length> art-size: min(root.width - 2 * Theme.gap-xl, root.height * 0.46);
+
+    Rectangle {
+        background: @linear-gradient(180deg, root.tint 0%, Theme.ink 72%);
+    }
+
+    TouchArea {
+        private property <length> start;
+        pointer-event(event) => {
+            if event.kind == PointerEventKind.down {
+                self.start = self.absolute-position.y + self.mouse-y;
+                root.drag-started();
+            } else if event.kind == PointerEventKind.up || event.kind == PointerEventKind.cancel {
+                root.drag-ended(self.absolute-position.y + self.mouse-y - self.start);
+            }
+        }
+        moved => {
+            root.dragged(self.absolute-position.y + self.mouse-y - self.start);
+        }
+    }
+
+    VerticalLayout {
+        padding-top: Theme.inset-top + Theme.gap-s;
+        padding-bottom: Theme.inset-bottom + Theme.gap-m;
+
+        HorizontalLayout {
+            padding-left: Theme.gap-s;
+            padding-right: Theme.gap-s;
+            IconButton {
+                icon: Icons.chevron-down;
+                label: @tr("Close the player");
+                clicked => {
+                    Shell.set-player-open(false);
+                }
+            }
+            VerticalLayout {
+                horizontal-stretch: 1;
+                alignment: center;
+                if Player.origin != Origin.none: Text {
+                    text: @tr("Playing from");
+                    color: Theme.text-dim;
+                    font-size: 12px;
+                    horizontal-alignment: center;
+                }
+                Text {
+                    text: Words.origin(Player.origin, Player.origin-name);
+                    color: Theme.text;
+                    font-size: Theme.caption;
+                    font-weight: Theme.bold;
+                    horizontal-alignment: center;
+                    overflow: elide;
+                }
+            }
+            IconButton {
+                icon: Icons.ellipsis-vertical;
+                label: @tr("More actions");
+                clicked => {
+                    Items.show-actions(Player.uri);
+                }
+            }
+        }
+
+        // Artwork: swipe sideways to change track, down to close like everywhere else on the page.
+        // Takes the height that the controls leave. In a short window, that may be too little for it.
+        Rectangle {
+            vertical-stretch: 1;
+            gesture := SwipeGestureHandler {
+                handle-swipe-left: true;
+                handle-swipe-right: true;
+                handle-swipe-down: true;
+                // The first move decides of the direction, for the whole gesture.
+                property <bool> decided;
+                property <bool> closing;
+                // On the screen: the page moves with the finger.
+                property <length> start;
+                function distance() -> length {
+                    return self.absolute-position.y + self.current-position.y - self.start;
+                }
+                function finish() {
+                    self.decided = false;
+                    self.closing = false;
+                }
+                moved => {
+                    if self.swiping && !self.decided {
+                        self.decided = true;
+                        self.closing = abs(self.current-position.y - self.pressed-position.y) > abs(self.current-position.x - self.pressed-position.x);
+                        self.start = self.absolute-position.y + self.pressed-position.y;
+                        if self.closing {
+                            root.drag-started();
+                        }
+                    }
+                    if self.closing {
+                        root.dragged(self.distance());
+                    }
+                }
+                swiped => {
+                    if self.closing {
+                        root.drag-ended(self.distance());
+                    } else if self.current-position.x - self.pressed-position.x < -root.width * 0.18 {
+                        Player.next();
+                    } else if self.current-position.x - self.pressed-position.x > root.width * 0.18 {
+                        Player.previous();
+                    }
+                    self.finish();
+                }
+                cancelled => {
+                    if self.closing {
+                        root.drag-ended(0px);
+                    }
+                    self.finish();
+                }
+                property <length> offset: self.swiping && !self.closing ? self.current-position.x - self.pressed-position.x : 0px;
+                animate offset {
+                    duration: self.swiping ? 0ms : Theme.state;
+                    easing: Motion.curve;
+                }
+                property <length> side: min(root.art-size, self.height - Theme.gap-l);
+                for step in [-1, 0, 1]: Cover {
+                    visible: gesture.side > 64px;
+                    x: (parent.width - self.width) / 2 + step * root.width + gesture.offset;
+                    width: gesture.side;
+                    height: gesture.side;
+                    radius: Theme.radius-sheet;
+                    // What was before is not known: its place stays blank until it plays.
+                    url: step == 0 ? Player.art : step < 0 ? "" : Player.next-art;
+                    transform-scale-x: step == 0 && Player.state == PlayState.paused ? 0.94 : 1;
+                    transform-scale-y: self.transform-scale-x;
+                    animate transform-scale-x {
+                        duration: Theme.screen;
+                        easing: Motion.curve;
+                    }
+                }
+            }
+        }
+
+        VerticalLayout {
+            padding-left: Theme.gap-xl;
+            padding-right: Theme.gap-xl;
+            // The artwork takes the free height, not the space between the controls.
+            vertical-stretch: 0;
+
+            HorizontalLayout {
+                height: 60px;
+                VerticalLayout {
+                    horizontal-stretch: 1;
+                    alignment: center;
+                    spacing: 2px;
+                    Text {
+                        text: Player.title;
+                        color: Theme.text;
+                        font-size: 24px;
+                        font-weight: Theme.heavy;
+                        overflow: elide;
+                    }
+                    Text {
+                        text: Player.artists;
+                        color: Theme.text-dim;
+                        font-size: 16px;
+                        overflow: elide;
+                    }
+                }
+                VerticalLayout {
+                    alignment: center;
+                    IconButton {
+                        icon: Player.liked ? Icons.heart-solid : Icons.heart;
+                        toggled: Player.liked;
+                        label: Player.liked ? @tr("Remove from liked tracks") : @tr("Like");
+                        clicked => {
+                            Items.toggle-like(Player.uri);
+                        }
+                    }
+                }
+            }
+
+            Rectangle {
+                preferred-height: 78px;
+                min-height: 66px;
+                seek := SeekBar {
+                    y: Theme.gap-m;
+                    progress: Player.progress;
+                    playing: Player.state == PlayState.playing;
+                    label: @tr("Position");
+                    seek(target) => {
+                        Player.seek(target);
+                    }
+                }
+                Text {
+                    x: 0;
+                    y: parent.height - self.height;
+                    text: seek.dragging ? Player.time-at(seek.shown) : Player.elapsed;
+                    color: Theme.text-dim;
+                    font-size: Theme.caption;
+                }
+                Text {
+                    x: parent.width - self.width;
+                    y: parent.height - self.height;
+                    text: Player.remaining;
+                    color: Theme.text-dim;
+                    font-size: Theme.caption;
+                }
+            }
+
+            Rectangle {
+                preferred-height: 104px;
+                min-height: 76px;
+                HorizontalLayout {
+                    alignment: space-between;
+                    VerticalLayout {
+                        alignment: center;
+                        IconButton {
+                            toggle: true;
+                            toggled: Player.shuffled;
+                            icon: Icons.shuffle;
+                            size: 22px;
+                            label: @tr("Shuffle");
+                            clicked => {
+                                Player.toggle-shuffle();
+                            }
+                        }
+                    }
+                    VerticalLayout {
+                        alignment: center;
+                        IconButton {
+                            icon: Icons.skip-back-solid;
+                            size: 30px;
+                            label: @tr("Previous track");
+                            clicked => {
+                                Player.previous();
+                            }
+                        }
+                    }
+                    VerticalLayout {
+                        alignment: center;
+                        PlayButton { }
+                    }
+                    VerticalLayout {
+                        alignment: center;
+                        IconButton {
+                            icon: Icons.skip-forward-solid;
+                            size: 30px;
+                            label: @tr("Next track");
+                            clicked => {
+                                Player.next();
+                            }
+                        }
+                    }
+                    VerticalLayout {
+                        alignment: center;
+                        IconButton {
+                            toggle: true;
+                            toggled: Player.repeat != Repeat.off;
+                            icon: Player.repeat == Repeat.one ? Icons.repeat-1 : Icons.repeat;
+                            size: 22px;
+                            label: Player.repeat == Repeat.one ? @tr("Repeating this track") : Player.repeat == Repeat.all ? @tr("Repeating everything") : @tr("Repeat");
+                            clicked => {
+                                Player.cycle-repeat();
+                            }
+                        }
+                    }
+                }
+            }
+
+            HorizontalLayout {
+                height: Theme.touch;
+                alignment: space-between;
+                IconButton {
+                    icon: Icons.monitor-speaker;
+                    size: 22px;
+                    toggled: Player.device != "";
+                    tint: Theme.text-dim;
+                    label: @tr("Choose a player");
+                    clicked => {
+                        Player.show-devices();
+                    }
+                }
+                IconButton {
+                    icon: Icons.moon;
+                    size: 22px;
+                    toggled: Player.sleep-minutes > 0;
+                    tint: Theme.text-dim;
+                    label: @tr("Sleep timer");
+                    clicked => {
+                        Player.show-sleep-timer();
+                    }
+                }
+                IconButton {
+                    icon: Icons.mic-vocal;
+                    size: 22px;
+                    enabled: Player.has-lyrics;
+                    tint: Theme.text-dim;
+                    label: @tr("Lyrics");
+                    clicked => {
+                        Shell.set-lyrics-open(true);
+                    }
+                }
+                IconButton {
+                    icon: Icons.list-music;
+                    size: 22px;
+                    tint: Theme.text-dim;
+                    label: @tr("Queue");
+                    clicked => {
+                        Shell.set-queue-open(true);
+                    }
+                }
+            }
+        }
+    }
+}

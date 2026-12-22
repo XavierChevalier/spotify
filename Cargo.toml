@@ -1,0 +1,104 @@
+[workspace]
+resolver = "3"
+members = ["crates/*"]
+# The Android crate only builds with the NDK; it is built through `scripts/build-apk.sh`.
+default-members = [
+    "crates/domain", "crates/application", "crates/audio", "crates/storage", "crates/web-api",
+    "crates/session", "crates/presentation", "crates/ui", "crates/runtime", "crates/desktop",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.92"
+license = "GPL-3.0-only"
+publish = false
+
+[workspace.dependencies]
+sillon-domain = { path = "crates/domain" }
+sillon-application = { path = "crates/application" }
+sillon-audio = { path = "crates/audio" }
+sillon-storage = { path = "crates/storage" }
+sillon-web-api = { path = "crates/web-api" }
+sillon-session = { path = "crates/session" }
+sillon-presentation = { path = "crates/presentation" }
+sillon-ui = { path = "crates/ui" }
+sillon-runtime = { path = "crates/runtime" }
+
+thiserror = "2"
+serde = { version = "1", features = ["derive", "rc"] }
+serde_json = "1"
+log = "0.4"
+parking_lot = "0.12"
+crossbeam-channel = "0.5"
+zeroize = { version = "1", features = ["derive"] }
+
+rusqlite = { version = "0.44", features = ["bundled"] }
+librespot-core = { version = "0.8.0", default-features = false, features = ["rustls-tls-webpki-roots"] }
+librespot-audio = { version = "0.8.0", default-features = false, features = ["rustls-tls-webpki-roots"] }
+librespot-metadata = { version = "0.8.0", default-features = false, features = ["rustls-tls-webpki-roots"] }
+librespot-protocol = { version = "0.8.0", default-features = false }
+tokio = { version = "1", features = ["rt-multi-thread", "sync", "time"] }
+sha2 = "0.10"
+base64 = "0.22"
+unicode-normalization = "0.1"
+getrandom = "0.3"
+percent-encoding = "2.3"
+protobuf = "3.7"
+# No cryptography of its own: the application installs ring, the one librespot is built with.
+ureq = { version = "3.6", default-features = false, features = ["rustls-no-provider", "rustls-webpki-roots", "gzip"] }
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
+symphonia = { version = "0.6.1", default-features = false, features = ["opt-simd", "flac", "mp3", "vorbis", "pcm", "ogg", "wav"] }
+rubato = "5.1"
+cpal = "0.18"
+rtrb = "0.3"
+image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp"] }
+slint = { version = "=1.19.1", default-features = false, features = ["compat-1-2", "std"] }
+slint-build = "=1.19.1"
+i-slint-backend-testing = { version = "=1.19.1", features = ["renderer-skia"] }
+
+proptest = "1.12"
+criterion = { version = "0.8", default-features = false, features = ["cargo_bench_support"] }
+tempfile = "3"
+tiny_http = "0.12"
+
+[workspace.lints.rust]
+unsafe_code = "forbid"
+unused_must_use = "deny"
+missing_debug_implementations = "warn"
+
+[workspace.lints.clippy]
+all = { level = "deny", priority = -1 }
+pedantic = { level = "warn", priority = -1 }
+unwrap_used = "deny"
+expect_used = "warn"
+panic = "warn"
+dbg_macro = "deny"
+todo = "deny"
+module_name_repetitions = "allow"
+missing_errors_doc = "allow"
+missing_panics_doc = "allow"
+must_use_candidate = "allow"
+cast_precision_loss = "allow"
+cast_possible_truncation = "allow"
+cast_sign_loss = "allow"
+similar_names = "allow"
+too_many_lines = "allow"
+
+[profile.dev]
+debug = "line-tables-only"
+
+[profile.dev.package."*"]
+opt-level = 2
+debug = false
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+codegen-units = 1
+panic = "abort"
+strip = "symbols"
+
+[profile.bench]
+inherits = "release"
+strip = "none"

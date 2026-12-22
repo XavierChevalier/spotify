@@ -1,0 +1,401 @@
+import { Motion, Theme } from "../tokens.slint";
+import { Icons } from "../icons.slint";
+import { Busy, Card, Problem, TrackRow } from "../types.slint";
+import { Items, Shell } from "../state.slint";
+import { Button, ButtonLook, Icon, IconButton } from "controls.slint";
+import { CardTile, TrackRowItem } from "media.slint";
+import { Words } from "words.slint";
+
+export component Heading inherits Text {
+    color: Theme.text;
+    font-size: Theme.title;
+    font-weight: Theme.bold;
+    overflow: elide;
+}
+
+// A heading aligned with the content of the page.
+export component SectionHeading inherits Rectangle {
+    in property <string> text;
+    HorizontalLayout {
+        padding-left: Theme.gap-l;
+        padding-right: Theme.gap-l;
+        Heading {
+            text: root.text;
+        }
+    }
+}
+
+// Cards that scroll sideways under a heading. Only the visible ones exist, as in `TrackList`: an
+// artist may have hundreds of records.
+export component Shelf inherits VerticalLayout {
+    in property <string> title;
+    in property <[Card]> cards;
+    spacing: Theme.gap-m;
+    SectionHeading {
+        text: root.title;
+    }
+    flick := Flickable {
+        height: 192px;
+        private property <length> step: 140px + Theme.gap-m;
+        private property <int> pool: ceil(self.width / self.step) + 1;
+        private property <int> first: max(0, floor((-self.content-x - Theme.gap-l) / self.step));
+        content-width: 2 * Theme.gap-l + root.cards.length * self.step - Theme.gap-m;
+
+        for slot in flick.pool: CardTile {
+            property <int> index: flick.first + mod(slot - flick.first, flick.pool);
+            visible: self.index < root.cards.length;
+            x: Theme.gap-l + self.index * flick.step;
+            y: 0;
+            card: root.cards[self.index];
+            clicked => {
+                Items.open(self.card.uri);
+            }
+            held => {
+                Items.show-actions(self.card.uri);
+            }
+        }
+    }
+}
+
+// What a region shows while it has no content: still placeholders, or the reason and a way out.
+// Fills a region of its own; in a page that scrolls, takes the height it needs under the header.
+export component BusyArea inherits VerticalLayout {
+    in property <Busy> busy;
+    in property <int> rows: 6;
+
+    if root.busy.loading: VerticalLayout {
+        alignment: start;
+        accessible-role: groupbox;
+        accessible-label: @tr("Loading");
+        for i in root.rows: Rectangle {
+            height: 64px;
+            opacity: 1 - i / root.rows;
+            Rectangle {
+                x: Theme.gap-l;
+                width: 48px;
+                height: 48px;
+                border-radius: Theme.radius-art;
+                background: Theme.surface;
+            }
+            Rectangle {
+                x: 76px;
+                y: 16px;
+                width: root.width * (0.3 + mod(i * 7, 4) * 0.08);
+                height: 13px;
+                border-radius: 6px;
+                background: Theme.surface;
+            }
+            Rectangle {
+                x: 76px;
+                y: 37px;
+                width: root.width * (0.2 + mod(i * 5, 3) * 0.08);
+                height: 11px;
+                border-radius: 5px;
+                background: Theme.surface;
+            }
+        }
+    }
+
+    if !root.busy.loading && root.busy.problem != Problem.none: VerticalLayout {
+        alignment: center;
+        padding: Theme.gap-xxl;
+        spacing: Theme.gap-l;
+        HorizontalLayout {
+            alignment: center;
+            Icon {
+                source: root.busy.problem == Problem.offline ? Icons.cloud-off : Icons.circle-alert;
+                size: 36px;
+                colorize: Theme.text-dim;
+            }
+        }
+        Text {
+            text: Words.problem(root.busy.problem);
+            color: Theme.text;
+            font-size: Theme.body;
+            horizontal-alignment: center;
+            wrap: word-wrap;
+        }
+        HorizontalLayout {
+            alignment: center;
+            Button {
+                look: ButtonLook.quiet;
+                text: @tr("Try again");
+                clicked => {
+                    Items.refresh();
+                }
+            }
+        }
+    }
+}
+
+// Says why a region is empty when nothing is wrong.
+export component EmptyNote inherits Text {
+    min-height: 144px;
+    color: Theme.text-dim;
+    font-size: Theme.body;
+    horizontal-alignment: center;
+    vertical-alignment: center;
+    wrap: word-wrap;
+}
+
+// Bar of a page opened on top of a tab. The title appears once the header has scrolled away.
+export component PageBar inherits Rectangle {
+    in property <string> title;
+    in property <float> solid;
+    callback back();
+
+    height: Theme.inset-top + 56px;
+
+    Rectangle {
+        background: Theme.ink;
+        opacity: root.solid;
+    }
+    HorizontalLayout {
+        padding-top: Theme.inset-top + Theme.gap-xs;
+        padding-left: Theme.gap-xs;
+        padding-right: Theme.gap-xs;
+        IconButton {
+            icon: Icons.chevron-left;
+            label: @tr("Back");
+            clicked => {
+                root.back();
+            }
+        }
+        Text {
+            horizontal-stretch: 1;
+            height: Theme.touch;
+            text: root.title;
+            opacity: root.solid;
+            color: Theme.text;
+            font-size: 17px;
+            font-weight: Theme.bold;
+            vertical-alignment: center;
+            overflow: elide;
+        }
+        @children
+    }
+}
+
+// A scrolling region that asks for fresh content when it is pulled down past its top. `Flickable`
+// says nothing of that gesture, but it takes the finger from what it contains: `grip` loses it while
+// `finger`, around it, still sees it pass.
+export component PullArea inherits Rectangle {
+    in property <length> content-height;
+    // Where the ring comes from.
+    in property <length> edge: Theme.inset-top;
+    out property <length> scrolled: -flick.content-y;
+
+    // How far to pull before it counts.
+    private property <length> reach: 96px;
+    private property <bool> dragged: finger.has-hover && !grip.has-hover;
+    // The finger went on after the top of the list, which was then at `start`.
+    private property <bool> pulling;
+    private property <length> start;
+    private property <length> distance: max(0px, finger.mouse-y - root.start);
+    private property <bool> held: root.dragged && root.pulling;
+    private property <length> pull: root.held ? root.distance / (1 + root.distance / 200px) : Shell.refreshing ? 56px : 0px;
+    animate pull {
+        duration: root.dragged ? 0ms : Theme.state;
+        easing: Motion.curve;
+    }
+
+    function follow() {
+        if root.dragged && !root.pulling && root.scrolled <= 0px {
+            root.start = finger.mouse-y;
+            root.pulling = true;
+        } else if finger.mouse-y < root.start {
+            root.pulling = false;
+        }
+    }
+    changed dragged => {
+        if !root.dragged && root.pulling && root.distance >= root.reach {
+            Items.refresh();
+        }
+        root.pulling = false;
+        root.follow();
+    }
+
+    finger := TouchArea {
+        changed mouse-y => {
+            root.follow();
+        }
+        changed has-hover => {
+            if !self.has-hover {
+                grip.enabled = true;
+            }
+        }
+
+        flick := Flickable {
+            // Even a list that fits on the screen can be pulled.
+            content-height: max(root.height + 1px, root.content-height);
+
+            grip := TouchArea {
+                width: root.width;
+                height: flick.content-height;
+                // Leaves to the list the fingers that no button wants, until they go: the list only
+                // takes back in the first moments one that is held here.
+                pointer-event(event) => {
+                    if event.kind == PointerEventKind.down && event.touch-finger-id != 0 {
+                        self.enabled = false;
+                    }
+                }
+                @children
+            }
+        }
+    }
+
+    // Closes as the finger goes down, and is full when leaving refreshes. Then turns until the answer.
+    if root.pull > 0px: Rectangle {
+        private property <bool> waits: !root.held && Shell.refreshing;
+        private property <angle> turn: self.waits ? 270deg : min(359.9deg, root.distance / root.reach * 360deg);
+        private property <angle> from: self.waits && !Theme.reduced-motion ? mod(animation-tick(), 900ms) / 900ms * 360deg : 0deg;
+        y: root.edge + root.pull - self.height;
+        width: 40px;
+        height: 40px;
+        border-radius: 20px;
+        background: Theme.surface-high;
+        opacity: min(1, root.pull / self.height);
+        Path {
+            width: 20px;
+            height: 20px;
+            viewbox-width: 20;
+            viewbox-height: 20;
+            stroke: waits || root.distance >= root.reach ? Theme.accent : Theme.text-dim;
+            stroke-width: 2.5px;
+            MoveTo {
+                x: 10 + 8 * sin(from);
+                y: 10 - 8 * cos(from);
+            }
+            ArcTo {
+                x: 10 + 8 * sin(from + turn);
+                y: 10 - 8 * cos(from + turn);
+                radius-x: 8;
+                radius-y: 8;
+                sweep: true;
+                large-arc: turn > 180deg;
+            }
+        }
+    }
+}
+
+// A list of tracks under a header, able to hold a whole library: only the visible rows exist.
+// Rows are recycled, so scrolling by one line updates one row.
+export component TrackList inherits Rectangle {
+    in property <[TrackRow]> tracks;
+    in property <length> header-height;
+    in property <bool> show-numbers;
+    out property <length> scrolled: list.scrolled;
+
+    private property <length> row-height: 64px;
+    private property <int> pool: ceil(root.height / root.row-height) + 2;
+    private property <int> first: max(0, floor((root.scrolled - root.header-height) / root.row-height));
+    private property <bool> near-end: root.tracks.length > 0 && root.first + 2 * root.pool > root.tracks.length;
+
+    changed near-end => {
+        if root.near-end {
+            Items.load-more();
+        }
+    }
+
+    list := PullArea {
+        content-height: root.header-height + root.tracks.length * root.row-height + Theme.dock-height + Theme.gap-xl;
+
+        Rectangle {
+            y: 0;
+            height: root.header-height;
+            @children
+        }
+
+        for slot in root.pool: TrackRowItem {
+            property <int> index: root.first + mod(slot - root.first, root.pool);
+            visible: self.index < root.tracks.length;
+            y: root.header-height + self.index * root.row-height;
+            track: root.tracks[self.index];
+            show-number: root.show-numbers;
+            play => {
+                Items.play-row(self.index);
+            }
+            more => {
+                Items.show-actions(self.track.uri);
+            }
+        }
+    }
+}
+
+export component SearchField inherits Rectangle {
+    in-out property <string> text <=> input.text;
+    in property <string> placeholder;
+    out property <bool> editing: input.has-focus;
+    callback edited(string);
+    callback accepted();
+
+    height: Theme.touch;
+    forward-focus: input;
+
+    Rectangle {
+        border-radius: self.height / 2;
+        background: Theme.surface-high;
+        border-width: input.has-focus ? 1.5px : 0px;
+        border-color: Theme.accent;
+    }
+    HorizontalLayout {
+        padding-left: Theme.gap-l;
+        spacing: Theme.gap-m;
+        VerticalLayout {
+            alignment: center;
+            Icon {
+                source: Icons.search;
+                size: 20px;
+                colorize: Theme.text-dim;
+            }
+        }
+        Rectangle {
+            horizontal-stretch: 1;
+            clip: true;
+            Text {
+                x: 0;
+                width: 100%;
+                height: 100%;
+                visible: input.text == "" && input.preedit-text == "";
+                text: root.placeholder;
+                color: Theme.text-dim;
+                font-size: Theme.body;
+                vertical-alignment: center;
+                overflow: elide;
+            }
+            input := TextInput {
+                width: 100%;
+                height: 100%;
+                single-line: true;
+                color: Theme.text;
+                selection-background-color: Theme.accent;
+                selection-foreground-color: Theme.on-accent;
+                font-size: Theme.body;
+                vertical-alignment: center;
+                accessible-role: text-input;
+                accessible-label: root.placeholder;
+                accessible-placeholder-text: root.placeholder;
+                edited => {
+                    root.edited(self.text);
+                }
+                accepted => {
+                    self.clear-focus();
+                    root.accepted();
+                }
+            }
+        }
+        if input.text != "": IconButton {
+            icon: Icons.x;
+            size: 18px;
+            tint: Theme.text-dim;
+            label: @tr("Clear");
+            clicked => {
+                input.text = "";
+                root.edited("");
+            }
+        }
+        if input.text == "": Rectangle {
+            width: Theme.gap-m;
+        }
+    }
+}

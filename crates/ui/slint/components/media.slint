@@ -14,6 +14,8 @@ export global Covers {
     // From the loader, on this thread.
     callback arrived(url: string, art: image, tint: color);
     callback failed(url: string);
+    // Asks again for what failed.
+    callback retry();
 }
 
 export component Cover inherits Rectangle {
@@ -84,6 +86,7 @@ export component TrackRowItem inherits Rectangle {
         depth: 0.98;
         label: root.track.title + ", " + root.track.artists;
         enabled: root.track.state != RowState.unplayable;
+        holdable: root.show-more;
         clicked => {
             root.play();
         }
@@ -193,6 +196,7 @@ export component CardTile inherits Rectangle {
         width: 100%;
         height: 100%;
         label: root.card.title + ", " + Words.subtitle(root.card.subtitle);
+        holdable: true;
         clicked => {
             root.clicked();
         }
@@ -233,6 +237,7 @@ export component CardTile inherits Rectangle {
 // Artwork beside two lines of text, for lists.
 export component CardRow inherits Rectangle {
     in property <Card> card;
+    in property <bool> holdable: true;
     callback clicked();
     callback held();
 
@@ -243,6 +248,7 @@ export component CardRow inherits Rectangle {
         height: 100%;
         depth: 0.98;
         label: root.card.title + ", " + Words.subtitle(root.card.subtitle);
+        holdable: root.holdable;
         clicked => {
             root.clicked();
         }

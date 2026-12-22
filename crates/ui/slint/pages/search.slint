@@ -8,6 +8,22 @@ import { CardRow, TrackRowItem } from "../components/media.slint";
 
 export component SearchPage inherits Rectangle {
     private property <bool> empty: Search.query == "";
+    // Rows there were when more were asked for. A page may bring nothing for this filter: then only
+    // the user asks again, by scrolling.
+    private property <int> asked: -1;
+    private property <SearchFilter> filter: Search.filter;
+    changed filter => {
+        root.asked = -1;
+    }
+    // The results on screen are those of the previous query, until others come.
+    private property <bool> outdated;
+    private property <bool> has-more: Search.has-more;
+    changed has-more => {
+        if root.has-more && root.outdated {
+            root.outdated = false;
+            root.asked = -1;
+        }
+    }
 
     VerticalLayout {
         padding-top: Theme.inset-top + Theme.gap-l;
@@ -15,13 +31,14 @@ export component SearchPage inherits Rectangle {
         HorizontalLayout {
             padding-left: Theme.gap-l;
             padding-right: Theme.gap-l;
-            SearchField {
+            field := SearchField {
                 text <=> Search.query;
                 changed editing => {
                     Search.editing = self.editing;
                 }
                 placeholder: @tr("Tracks, artists, albums, playlists");
                 edited(text) => {
+                    root.outdated = true;
                     Search.query-changed(text);
                 }
                 accepted => {
@@ -90,7 +107,11 @@ export component SearchPage inherits Rectangle {
                             depth: 0.98;
                             label: text;
                             clicked => {
+                                root.outdated = true;
                                 Search.recent-tapped(i);
+                                // The query comes back from the core: the field must let it in.
+                                field.clear-focus();
+                                Search.editing = false;
                             }
                             HorizontalLayout {
                                 padding-left: Theme.gap-l;
@@ -134,6 +155,25 @@ export component SearchPage inherits Rectangle {
 
             if !root.empty: Flickable {
                 content-height: results.preferred-height;
+                private property <int> rows: Search.tracks.length + Search.cards.length;
+                private property <bool> near-end: Search.has-more && 2 * self.height - self.content-y > self.content-height;
+                function load-more() {
+                    root.asked = self.rows;
+                    Items.load-more();
+                }
+                flicked => {
+                    if self.near-end {
+                        self.load-more();
+                    }
+                }
+                // A little later: rows that are not in place yet make the end look near.
+                Timer {
+                    interval: 50ms;
+                    running: parent.near-end && parent.rows != root.asked;
+                    triggered => {
+                        parent.load-more();
+                    }
+                }
                 results := VerticalLayout {
                     alignment: start;
                     padding-bottom: Theme.dock-height + Theme.gap-xl;

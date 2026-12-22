@@ -3,7 +3,7 @@ import { Icons } from "../icons.slint";
 import { Items, Library, LibraryFilter, LibrarySort } from "../state.slint";
 import { Card, Problem, SubtitleKind } from "../types.slint";
 import { Chip, Icon, IconButton, Pressable } from "../components/controls.slint";
-import { BusyArea, SearchField } from "../components/layout.slint";
+import { BusyArea, PullArea, SearchField } from "../components/layout.slint";
 import { CardRow, CardTile } from "../components/media.slint";
 
 component LikedRow inherits Rectangle {
@@ -173,17 +173,18 @@ export component LibraryPage inherits Rectangle {
             vertical-stretch: 1;
             clip: true;
 
-            flick := Flickable {
-                content-height: max(self.height, root.top + root.rows * root.row-height + Theme.dock-height + Theme.gap-xl);
-                property <int> first: max(0, floor((-self.content-y - root.top) / root.row-height)) * root.per-row;
+            list := PullArea {
+                edge: 0px;
+                content-height: root.top + root.rows * root.row-height + Theme.dock-height + Theme.gap-xl;
+                property <int> first: max(0, floor((self.scrolled - root.top) / root.row-height)) * root.per-row;
                 property <int> pool: (ceil(self.height / root.row-height) + 1) * root.per-row;
 
                 if Library.show-liked: LikedRow {
                     y: 0;
                 }
 
-                for slot in flick.pool: Rectangle {
-                    property <int> index: flick.first + mod(slot - flick.first, flick.pool);
+                for slot in list.pool: Rectangle {
+                    property <int> index: list.first + mod(slot - list.first, list.pool);
                     property <Card> card: Library.cards[self.index];
                     visible: self.index < Library.cards.length;
                     x: Library.grid ? Theme.gap-l + mod(self.index, root.per-row) * (root.tile + Theme.gap-l) : 0px;

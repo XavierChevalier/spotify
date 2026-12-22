@@ -5,6 +5,8 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 mod content;
+mod covers;
+mod fields;
 mod gestures;
 mod looks;
 mod stage;
@@ -15,8 +17,9 @@ fn main() {
     let mut arguments = Arguments::from_args();
     // Slint allows one event loop per process, on one thread.
     arguments.test_threads = Some(1);
-    let trials = looks::ALL.iter().chain(gestures::ALL).map(|(name, test)| {
-        Trial::test(*name, move || {
+    let all = [looks::ALL, gestures::ALL, fields::ALL, covers::ALL].concat();
+    let trials = all.into_iter().map(|(name, test)| {
+        Trial::test(name, move || {
             test(&mut stage::Stage::open());
             Ok(())
         })

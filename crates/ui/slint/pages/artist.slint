@@ -1,44 +1,15 @@
 import { Theme } from "../tokens.slint";
 import { Icons } from "../icons.slint";
 import { Artist, Items, Shell } from "../state.slint";
-import { Card, Problem } from "../types.slint";
+import { Problem } from "../types.slint";
 import { Button, ButtonLook, IconButton } from "../components/controls.slint";
-import { BusyArea, PageBar, SectionHeading } from "../components/layout.slint";
-import { CardTile, Cover, TrackRowItem } from "../components/media.slint";
+import { BusyArea, PageBar, PullArea, SectionHeading, Shelf } from "../components/layout.slint";
+import { Cover, TrackRowItem } from "../components/media.slint";
 import { PlayAll } from "collection.slint";
-
-component Shelf inherits Rectangle {
-    in property <string> title;
-    in property <[Card]> cards;
-    VerticalLayout {
-        spacing: Theme.gap-m;
-        SectionHeading {
-            text: root.title;
-        }
-        Flickable {
-            height: 192px;
-            content-width: shelf.preferred-width;
-            shelf := HorizontalLayout {
-                padding-left: Theme.gap-l;
-                padding-right: Theme.gap-l;
-                spacing: Theme.gap-m;
-                for card in root.cards: CardTile {
-                    card: card;
-                    clicked => {
-                        Items.open(card.uri);
-                    }
-                    held => {
-                        Items.show-actions(card.uri);
-                    }
-                }
-            }
-        }
-    }
-}
 
 export component ArtistPage inherits Rectangle {
     private property <length> hero: min(root.width * 0.86, 380px);
-    private property <length> scrolled: -flick.content-y;
+    private property <length> scrolled: list.scrolled;
 
     // The portrait moves at half speed and grows when pulled.
     Rectangle {
@@ -62,12 +33,12 @@ export component ArtistPage inherits Rectangle {
         background: @linear-gradient(180deg, #0F0D1266 0%, transparent 30%, Theme.ink 97%);
     }
 
-    flick := Flickable {
+    list := PullArea {
         content-height: content.preferred-height;
         content := VerticalLayout {
             padding-bottom: Theme.dock-height + Theme.gap-xl;
             spacing: Theme.gap-xl;
-            VerticalLayout {
+            header := VerticalLayout {
                 Rectangle {
                     height: root.hero - 72px;
                 }
@@ -152,8 +123,10 @@ export component ArtistPage inherits Rectangle {
     }
 
     if Artist.busy.loading || Artist.busy.problem != Problem.none: BusyArea {
-        y: root.hero;
-        height: root.height - self.y - Theme.dock-height;
+        // As in `CollectionPage`: below what is already known, with room for the message.
+        private property <length> known: header.preferred-height + Theme.gap-s;
+        y: min(self.known, root.height - self.height - Theme.dock-height);
+        height: max(root.height - self.known - Theme.dock-height, 192px);
         busy: Artist.busy;
         rows: 4;
     }

@@ -1,4 +1,4 @@
-import { Motion, Theme } from "../tokens.slint";
+import { Theme } from "../tokens.slint";
 import { Icons } from "../icons.slint";
 import { Lyrics, Player, PlayState, Shell } from "../state.slint";
 import { Problem } from "../types.slint";
@@ -15,6 +15,14 @@ export component LyricsPage inherits Rectangle {
 
     // The list follows the active line until the user scrolls; it takes over again after a while.
     private property <bool> follows: true;
+    function follow() {
+        if root.follows {
+            flick.scroll-to({ x: 0px, y: flick.goal }, Theme.reduced-motion ? ScrollBehavior.instant : ScrollBehavior.smooth);
+        }
+    }
+    changed follows => {
+        root.follow();
+    }
 
     Rectangle {
         background: @linear-gradient(180deg, root.tint 0%, Theme.ink 100%);
@@ -22,7 +30,7 @@ export component LyricsPage inherits Rectangle {
 
     pause := Timer {
         interval: 4s;
-        running: !root.follows;
+        running: !root.follows && Lyrics.synced;
         triggered => {
             root.follows = true;
         }
@@ -70,24 +78,16 @@ export component LyricsPage inherits Rectangle {
                 y: 0;
                 height: parent.height;
                 property <length> active-top: 0px;
-                property <length> goal: -clamp(self.active-top - self.height * 0.32, 0px, max(0px, self.content-height - self.height));
+                property <length> goal: !Lyrics.synced || Lyrics.active < 0 ? 0px : clamp(self.active-top - self.height * 0.32, 0px, max(0px, self.content-height - self.height));
+                // Not a binding of `content-y`: the first touch would remove it.
+                changed goal => {
+                    root.follow();
+                }
                 content-height: lines.preferred-height;
                 flicked => {
                     root.follows = false;
                     pause.restart();
                 }
-                states [
-                    following when root.follows && Lyrics.synced: {
-                        content-y: flick.goal;
-                        in {
-                            animate content-y {
-                                duration: Theme.screen;
-                                easing: Motion.curve;
-                            }
-                        }
-                    }
-                ]
-
                 lines := VerticalLayout {
                     padding: Theme.gap-xl;
                     padding-bottom: root.height * 0.4;

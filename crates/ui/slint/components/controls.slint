@@ -14,6 +14,8 @@ export component Pressable inherits Rectangle {
     in property <bool> enabled: true;
     in property <string> label;
     in property <float> depth: 0.96;
+    // A long press does something else. Without it, a press counts however long it lasts.
+    in property <bool> holdable;
     out property <bool> pressed: area.pressed;
     callback clicked();
     callback held();
@@ -43,7 +45,7 @@ export component Pressable inherits Rectangle {
 
     Timer {
         interval: 420ms;
-        running: area.pressed && !root.was-held;
+        running: root.holdable && area.pressed && !root.was-held;
         triggered => {
             root.was-held = true;
             root.held();

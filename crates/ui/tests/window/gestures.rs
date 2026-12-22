@@ -2,10 +2,12 @@
 
 use std::time::Duration;
 
-use sillon_application::Notice;
+use i_slint_core::lengths::LogicalEdges;
+use sillon_application::{Notice, ports::PortError};
 use sillon_domain::EntryId;
 use sillon_presentation::{
-    Intent, ItemAction, LibraryFilter, NoticeView, Route, ShellView, Tab, ViewUpdate,
+    BusyState, CollectionView, Intent, ItemAction, LibraryFilter, NoticeView, Route, SearchFilter,
+    SearchView, SheetView, ShellView, Tab, ViewUpdate,
 };
 use slint::LogicalPosition;
 
@@ -32,6 +34,16 @@ pub const ALL: &[(&str, Test)] = &[
     ("filters_of_the_library", filters_of_the_library),
     ("a_notice_leaves_by_itself", a_notice_leaves_by_itself),
     ("nothing_answers_behind_the_player", nothing_answers_behind_the_player),
+    ("a_slow_press_is_a_press", a_slow_press_is_a_press),
+    ("the_lyrics_follow_again_after_a_touch", the_lyrics_follow_again_after_a_touch),
+    ("the_end_of_the_results_asks_for_more", the_end_of_the_results_asks_for_more),
+    ("results_that_do_not_grow_are_left_alone", results_that_do_not_grow_are_left_alone),
+    ("waiting_never_covers_the_header_of_a_page", waiting_never_covers_the_header_of_a_page),
+    ("side_bars_cover_no_button", side_bars_cover_no_button),
+    ("a_sheet_scrolls_in_a_short_window", a_sheet_scrolls_in_a_short_window),
+    ("pulling_a_page_down_refreshes_it", pulling_a_page_down_refreshes_it),
+    ("a_small_or_late_pull_does_nothing", a_small_or_late_pull_does_nothing),
+    ("a_finger_that_rests_can_still_scroll", a_finger_that_rests_can_still_scroll),
 ];
 
 fn at(x: f32, y: f32) -> LogicalPosition {
@@ -120,6 +132,15 @@ fn without_animations_everything_is_in_place_at_once(stage: &mut Stage) {
     let early = stage.center_of("Close the player");
     stage.settle();
     assert_eq!(early, stage.center_of("Close the player"));
+
+    stage.draw(ViewUpdate::Shell(shell()));
+    stage.settle();
+    let before = stage.picture();
+    stage.slide(PULLED, below(PULLED, 160.0), SLOWLY);
+    assert!(stage.picture() != before, "what follows the finger still does");
+    stage.release(below(PULLED, 160.0));
+    stage.wait(Duration::from_millis(16));
+    assert!(stage.picture() == before, "nothing is left of the gesture");
 }
 
 fn a_short_drag_does_not_close_the_player(stage: &mut Stage) {
@@ -267,4 +288,255 @@ fn nothing_answers_behind_the_player(stage: &mut Stage) {
             "{asked:?}"
         );
     }
+}
+
+/// Some people cannot press quickly.
+fn a_slow_press_is_a_press(stage: &mut Stage) {
+    let slowly = Duration::from_secs(1);
+    home(stage);
+    stage.hold(stage.center_of("Pause"), slowly);
+    assert_eq!(stage.intents(), [Intent::TogglePlay]);
+
+    let playlists = vec![content::album("Brumes", "Camille")];
+    let uri = playlists[0].uri.clone();
+    stage.draw(ViewUpdate::Sheet(Some(SheetView::PlaylistPicker { playlists })));
+    stage.settle();
+    stage.hold(stage.center_of("Brumes, Album · Camille · 2024"), slowly);
+    assert_eq!(stage.intents(), [Intent::Act(ItemAction::AddTo(uri))]);
+    stage.draw(ViewUpdate::Sheet(None));
+
+    stage.draw(ViewUpdate::Queue(content::queue()));
+    player(stage, ShellView { queue_open: true, ..shell() });
+    stage.hold(stage.center_of("Ligne d’eau, Ondine Varel"), slowly);
+    assert_eq!(stage.intents(), [Intent::QueueJump(EntryId(1))]);
+}
+
+fn the_lyrics_follow_again_after_a_touch(stage: &mut Stage) {
+    let top_of = |line: usize| stage.extent_of(&format!("Vers inventé {line}")).0;
+    let sing = |line| {
+        stage.draw(ViewUpdate::Lyrics(content::long_lyrics(line)));
+        stage.settle();
+    };
+    let third = 200.0..350.0;
+    sing(Some(10));
+    player(stage, ShellView { player_open: true, lyrics_open: true, ..shell() });
+    assert!(third.contains(&top_of(10)), "at {}", top_of(10));
+
+    let middle = at(195.0, 500.0);
+    stage.swipe(middle, below(middle, -100.0), SLOWLY);
+    stage.wait(Duration::from_secs(1));
+    let before = top_of(12);
+    sing(Some(11));
+    assert!((top_of(12) - before).abs() < 1.0, "the reader keeps the page for a while");
+
+    stage.wait(Duration::from_secs(5));
+    sing(Some(20));
+    assert!(third.contains(&top_of(20)), "at {}", top_of(20));
+
+    // The next track begins with some music.
+    sing(None);
+    assert!((50.0..200.0).contains(&top_of(0)), "it starts from its first line");
+}
+
+/// Results of the tracks filter, with more to come.
+fn found(rows: usize) -> SearchView {
+    let tracks = content::tracks().iter().cycle().take(rows).cloned().collect();
+    let filter = SearchFilter::Tracks;
+    SearchView { query: "mar".into(), filter, tracks, has_more: true, ..SearchView::default() }
+}
+
+fn results(stage: &Stage, view: SearchView) {
+    stage.draw(ViewUpdate::Search(view));
+    stage.draw(ViewUpdate::Shell(ShellView { tab: Tab::Search, ..shell() }));
+    stage.settle();
+}
+
+fn the_end_of_the_results_asks_for_more(stage: &mut Stage) {
+    results(stage, found(40));
+    assert_eq!(stage.intents(), [], "the end is far");
+    let start = at(195.0, 700.0);
+    for _ in 0..6 {
+        stage.swipe(start, below(start, -500.0), Duration::from_millis(200));
+        stage.wait(Duration::from_secs(1));
+    }
+    assert!(stage.intents().contains(&Intent::LoadMore));
+    results(stage, SearchView { has_more: false, ..found(50) });
+    stage.intents();
+    stage.swipe(start, below(start, -500.0), Duration::from_millis(200));
+    stage.settle();
+    assert_eq!(stage.intents(), [], "there is nothing more");
+}
+
+/// A page of results may hold nothing for the chosen filter. Asking again and again would only
+/// exhaust the patience of the service.
+fn results_that_do_not_grow_are_left_alone(stage: &mut Stage) {
+    results(stage, found(3));
+    assert_eq!(stage.intents(), [Intent::LoadMore], "three results leave room for others");
+    results(stage, SearchView { has_more: false, ..found(3) });
+    results(stage, found(3));
+    assert_eq!(stage.intents(), [], "the next page brought nothing");
+
+    stage.tap_at(stage.field("Tracks, artists, albums, playlists"));
+    stage.write("é");
+    stage.settle();
+    assert_eq!(stage.intents(), [Intent::QueryChanged("maré".into())], "not for the old query");
+    results(stage, SearchView { has_more: false, ..found(3) });
+    results(stage, found(3));
+    assert_eq!(stage.intents(), [Intent::LoadMore], "another query starts over");
+
+    let filter = SearchFilter::Albums;
+    let cards = ["Brumes", "Salins", "Verre"].map(|name| content::album(name, "Ondine Varel"));
+    let cards = cards.to_vec();
+    results(stage, SearchView { filter, cards, tracks: Vec::new(), ..found(3) });
+    assert_eq!(stage.intents(), [Intent::LoadMore], "another filter starts over");
+}
+
+fn waiting_never_covers_the_header_of_a_page(stage: &mut Stage) {
+    let known = content::collection();
+    let page = Some(Route::Album("salins".into()));
+    stage.draw(ViewUpdate::Shell(ShellView { page, depth: 1, ..shell() }));
+    let waiting =
+        |busy| ViewUpdate::Collection(CollectionView { busy, tracks: [].into(), ..known.clone() });
+    stage.draw(waiting(BusyState::Loading));
+    stage.settle();
+    let (_, header) = stage.extent_of("Shuffle");
+    let (rows, _) = stage.extent_of("Loading");
+    assert!(rows >= header, "rows at {rows}, header down to {header}");
+
+    stage.draw(waiting(BusyState::Failed(PortError::Offline)));
+    stage.settle();
+    let (reason, _) = stage.extent_of("You are offline.");
+    assert!(reason >= header, "message at {reason}, header down to {header}");
+    stage.tap("Try again");
+    assert_eq!(stage.intents(), [Intent::Refresh]);
+
+    let page = Some(Route::Artist("ondine".into()));
+    stage.draw(ViewUpdate::Shell(ShellView { page, depth: 1, ..shell() }));
+    stage.draw(ViewUpdate::Artist(content::awaited_artist()));
+    stage.settle();
+    let (_, header) = stage.extent_of("Following");
+    let (rows, _) = stage.extent_of("Loading");
+    assert!(rows >= header, "rows at {rows}, header down to {header}");
+}
+
+fn side_bars_cover_no_button(stage: &mut Stage) {
+    album(stage);
+    stage.resize(844.0, 390.0, LogicalEdges::new(0.0, 0.0, 40.0, 48.0));
+    stage.settle();
+    let start = at(400.0, 200.0);
+    for _ in 0..2 {
+        stage.swipe(start, below(start, -150.0), SLOWLY);
+    }
+    stage.settle();
+    let button = stage.element("More actions for Ligne d’eau");
+    let right = button.absolute_position().x + button.size().width;
+    assert!(right <= 844.0 - 48.0, "the button ends at {right}");
+    let left = stage.element("Back").absolute_position().x;
+    assert!(left >= 40.0, "the button starts at {left}");
+}
+
+fn a_sheet_scrolls_in_a_short_window(stage: &mut Stage) {
+    home(stage);
+    stage.resize(390.0, 360.0, LogicalEdges::new(30.0, 20.0, 0.0, 0.0));
+    stage.draw(ViewUpdate::Sheet(Some(content::actions())));
+    stage.settle();
+    let (top, _) = stage.extent_of("Menu");
+    assert!(top > 30.0, "the sheet starts at {top}, behind the bar of the system");
+    stage.tap("Play next");
+    assert_eq!(stage.intents(), [Intent::Act(ItemAction::PlayNext)]);
+
+    let start = at(195.0, 320.0);
+    stage.swipe(start, below(start, -220.0), SLOWLY);
+    stage.settle();
+    let (_, bottom) = stage.extent_of("Go to the artist");
+    assert!(bottom <= 340.0, "the last entry ends at {bottom}");
+    stage.tap("Go to the artist");
+    assert_eq!(stage.intents(), [Intent::Act(ItemAction::GoToArtist)]);
+
+    let grip = at(195.0, top + 14.0);
+    stage.swipe(grip, below(grip, 200.0), Duration::from_millis(200));
+    assert_eq!(stage.intents(), [Intent::CloseSheet]);
+    stage.tap_at(at(195.0, 35.0));
+    assert_eq!(stage.intents(), [Intent::CloseSheet], "there is room left to tap outside");
+}
+
+/// The pages that can be pulled down.
+fn pages() -> Vec<(&'static str, ShellView, ViewUpdate)> {
+    let over = |route| ShellView { page: Some(route), depth: 1, ..shell() };
+    vec![
+        ("home", shell(), ViewUpdate::Home(content::home())),
+        (
+            "library",
+            ShellView { tab: Tab::Library, ..shell() },
+            ViewUpdate::Library(content::library()),
+        ),
+        (
+            "album",
+            over(Route::Album("salins".into())),
+            ViewUpdate::Collection(content::collection()),
+        ),
+        (
+            "artist",
+            over(Route::Artist("ondine".into())),
+            ViewUpdate::Artist(content::artist_page()),
+        ),
+    ]
+}
+
+const PULLED: LogicalPosition = LogicalPosition::new(300.0, 320.0);
+
+fn pulling_a_page_down_refreshes_it(stage: &mut Stage) {
+    for (name, shell, update) in pages() {
+        stage.draw(update);
+        stage.draw(ViewUpdate::Shell(shell));
+        stage.settle();
+        let before = stage.picture();
+        // A finger never goes perfectly straight.
+        let end = beside(below(PULLED, 160.0), 20.0);
+        stage.slide(PULLED, end, SLOWLY);
+        assert_eq!(stage.intents(), [], "{name}: nothing is decided before the finger leaves");
+        assert!(stage.picture() != before, "{name}: the page shows that it was understood");
+
+        stage.release(end);
+        stage.settle();
+        assert_eq!(stage.intents(), [Intent::Refresh], "{name}");
+        assert!(stage.picture() == before, "{name}: nothing is left of the gesture");
+    }
+}
+
+fn a_small_or_late_pull_does_nothing(stage: &mut Stage) {
+    for (name, shell, update) in pages() {
+        stage.draw(update);
+        stage.draw(ViewUpdate::Shell(shell));
+        stage.settle();
+        stage.swipe(PULLED, below(PULLED, 40.0), SLOWLY);
+        assert_eq!(stage.intents(), [], "{name}: too short to mean it");
+        stage.hover(PULLED, below(PULLED, 300.0));
+        assert_eq!(stage.intents(), [], "{name}: a mouse that only passes pulls nothing");
+        stage.swipe(PULLED, at(PULLED.x - 250.0, PULLED.y + 6.0), SLOWLY);
+        assert_eq!(stage.intents(), [], "{name}: sideways");
+        // Back to where it started: the user changed their mind.
+        stage.slide(PULLED, below(PULLED, 160.0), SLOWLY);
+        for step in [80.0, 0.0, -20.0] {
+            stage.drag_to(below(PULLED, step));
+        }
+        stage.release(below(PULLED, -20.0));
+        stage.settle();
+        assert_eq!(stage.intents(), [], "{name}: taken back");
+    }
+    album(stage);
+    stage.swipe(PULLED, below(PULLED, -250.0), SLOWLY);
+    stage.settle();
+    stage.swipe(PULLED, below(PULLED, 160.0), SLOWLY);
+    assert_eq!(stage.intents(), [], "the top of the page was still far");
+}
+
+fn a_finger_that_rests_can_still_scroll(stage: &mut Stage) {
+    album(stage);
+    let cover = at(195.0, 180.0);
+    let before = stage.center_of("Shuffle").y;
+    stage.rest_then_slide(cover, below(cover, -100.0), Duration::from_millis(800));
+    stage.settle();
+    let moved = before - stage.center_of("Shuffle").y;
+    assert!(moved > 60.0, "the page scrolled by {moved}");
 }

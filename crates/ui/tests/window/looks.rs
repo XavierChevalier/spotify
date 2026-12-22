@@ -9,6 +9,8 @@ use sillon_presentation::{
     Route, SearchView, SheetView, ShellView, Tab, ViewUpdate,
 };
 
+use slint::LogicalPosition;
+
 use crate::{content, stage::Stage};
 
 type Test = fn(&mut Stage);
@@ -19,15 +21,19 @@ pub const ALL: &[(&str, Test)] = &[
     ("look_home_loading", home_loading),
     ("look_home_empty", home_empty),
     ("look_home_offline", home_offline),
+    ("look_home_pulled", home_pulled),
     ("look_search", search),
     ("look_recent_searches", recent_searches),
     ("look_no_match", no_match),
     ("look_library_list", library_list),
     ("look_library_grid", library_grid),
     ("look_album", album),
+    ("look_album_loading", album_loading),
+    ("look_album_offline", album_offline),
     ("look_own_playlist", own_playlist),
     ("look_empty_playlist", empty_playlist),
     ("look_artist", artist),
+    ("look_artist_loading", artist_loading),
     ("look_player", player),
     ("look_player_opening", player_opening),
     ("look_player_paused", player_paused),
@@ -37,6 +43,7 @@ pub const ALL: &[(&str, Test)] = &[
     ("look_equalizer", equalizer),
     ("look_actions", actions),
     ("look_playlist_editor", playlist_editor),
+    ("look_playlist_editor_with_keyboard", playlist_editor_with_keyboard),
     ("look_devices", devices),
     ("look_sleep_timer", sleep_timer),
     ("look_notice", notice),
@@ -91,6 +98,17 @@ fn home_offline(stage: &mut Stage) {
     page(stage, ShellView { offline: true, ..shell() }, ViewUpdate::Home(view), "home-offline");
 }
 
+/// Far enough to refresh, before the finger leaves.
+fn home_pulled(stage: &mut Stage) {
+    stage.draw(ViewUpdate::Player(content::player()));
+    stage.draw(ViewUpdate::Home(content::home()));
+    stage.settle();
+    let start = LogicalPosition::new(300.0, 320.0);
+    let end = LogicalPosition::new(300.0, 480.0);
+    stage.slide(start, end, Duration::from_millis(600));
+    stage.compare("home-pulled");
+}
+
 fn search(stage: &mut Stage) {
     page(stage, tab(Tab::Search), ViewUpdate::Search(content::search()), "search");
 }
@@ -119,6 +137,20 @@ fn album(stage: &mut Stage) {
     page(stage, on(Route::Album("salins".into())), update, "album");
 }
 
+/// What is known of an album before its tracks come.
+fn album_waiting(stage: &Stage, busy: BusyState, name: &str) {
+    let view = CollectionView { busy, tracks: [].into(), ..content::collection() };
+    page(stage, on(Route::Album("salins".into())), ViewUpdate::Collection(view), name);
+}
+
+fn album_loading(stage: &mut Stage) {
+    album_waiting(stage, BusyState::Loading, "album-loading");
+}
+
+fn album_offline(stage: &mut Stage) {
+    album_waiting(stage, BusyState::Failed(PortError::Offline), "album-offline");
+}
+
 fn own_playlist(stage: &mut Stage) {
     let update = ViewUpdate::Collection(content::own_playlist());
     page(stage, on(Route::Playlist("run".into())), update, "playlist");
@@ -135,6 +167,11 @@ fn empty_playlist(stage: &mut Stage) {
 fn artist(stage: &mut Stage) {
     let update = ViewUpdate::Artist(content::artist_page());
     page(stage, on(Route::Artist("ondine".into())), update, "artist");
+}
+
+fn artist_loading(stage: &mut Stage) {
+    let view = ViewUpdate::Artist(content::awaited_artist());
+    page(stage, on(Route::Artist("ondine".into())), view, "artist-loading");
 }
 
 fn open_player() -> ShellView {
@@ -197,13 +234,22 @@ fn actions(stage: &mut Stage) {
     sheet(stage, content::actions(), "sheet-actions");
 }
 
-fn playlist_editor(stage: &mut Stage) {
-    let view = SheetView::PlaylistEditor {
+fn editor() -> SheetView {
+    SheetView::PlaylistEditor {
         name: "Pour courir tôt".into(),
         description: "Rien au-dessus de six heures.".into(),
         creating: false,
-    };
-    sheet(stage, view, "sheet-editor");
+    }
+}
+
+fn playlist_editor(stage: &mut Stage) {
+    sheet(stage, editor(), "sheet-editor");
+}
+
+/// The keyboard itself is drawn by the system: here is what stays above it.
+fn playlist_editor_with_keyboard(stage: &mut Stage) {
+    stage.open_keyboard(300.0);
+    sheet(stage, editor(), "sheet-editor-keyboard");
 }
 
 fn devices(stage: &mut Stage) {

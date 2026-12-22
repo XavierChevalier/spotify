@@ -171,6 +171,7 @@ component ActionsSheet inherits Rectangle {
     VerticalLayout {
         CardRow {
             card: Sheet.item;
+            holdable: false;
         }
         Rectangle {
             height: 1px;
@@ -209,6 +210,7 @@ component PickerSheet inherits Rectangle {
             for card[i] in Sheet.playlists: CardRow {
                 y: i * 68px;
                 card: card;
+                holdable: false;
                 clicked => {
                     Sheet.add-to(card.uri);
                 }
@@ -218,6 +220,15 @@ component PickerSheet inherits Rectangle {
 }
 
 component EditorSheet inherits Rectangle {
+    // Writing in a field cuts it from the state, and the sheet may open again while it leaves.
+    private property <SheetKind> kind: Sheet.kind;
+    changed kind => {
+        if root.kind == SheetKind.playlist-editor {
+            name.text = Sheet.name;
+            description.text = Sheet.description;
+        }
+    }
+
     VerticalLayout {
         padding-left: Theme.gap-xl;
         padding-right: Theme.gap-xl;
@@ -397,12 +408,19 @@ export component SheetHost inherits Rectangle {
     private property <SheetKind> kind: Sheet.kind;
     changed kind => {
         root.follow();
+        // Away from any field, behind or inside: its keyboard has nothing to do here.
+        rest.focus();
     }
     init => {
         root.follow();
     }
 
     visible: root.presence > 0;
+
+    rest := FocusScope {
+        width: 0px;
+        height: 0px;
+    }
 
     Rectangle {
         background: Theme.scrim;
@@ -416,7 +434,8 @@ export component SheetHost inherits Rectangle {
     }
 
     Rectangle {
-        height: body.preferred-height;
+        // Never the whole window: there must be room left to tap outside.
+        height: min(body.preferred-height, root.height - Theme.inset-top - Theme.gap-xxl);
         y: root.height - self.height * root.presence + root.drag;
         border-top-left-radius: Theme.radius-sheet;
         border-top-right-radius: Theme.radius-sheet;
@@ -443,7 +462,7 @@ export component SheetHost inherits Rectangle {
         }
 
         body := VerticalLayout {
-            padding-bottom: Theme.inset-bottom + Theme.gap-l;
+            padding-bottom: max(Theme.inset-bottom, Theme.keyboard) + Theme.gap-l;
             Rectangle {
                 height: 28px;
                 Rectangle {
@@ -454,12 +473,19 @@ export component SheetHost inherits Rectangle {
                     opacity: 0.5;
                 }
             }
-            if root.shown == SheetKind.actions: ActionsSheet { }
-            if root.shown == SheetKind.playlist-picker: PickerSheet { }
-            if root.shown == SheetKind.playlist-editor: EditorSheet { }
-            if root.shown == SheetKind.confirm-delete: ConfirmSheet { }
-            if root.shown == SheetKind.sleep-timer: SleepSheet { }
-            if root.shown == SheetKind.devices: DevicesSheet { }
+            // Scrolls when the window is too short for the sheet.
+            Flickable {
+                preferred-height: self.content-height;
+                content-height: content.preferred-height;
+                content := VerticalLayout {
+                    if root.shown == SheetKind.actions: ActionsSheet { }
+                    if root.shown == SheetKind.playlist-picker: PickerSheet { }
+                    if root.shown == SheetKind.playlist-editor: EditorSheet { }
+                    if root.shown == SheetKind.confirm-delete: ConfirmSheet { }
+                    if root.shown == SheetKind.sleep-timer: SleepSheet { }
+                    if root.shown == SheetKind.devices: DevicesSheet { }
+                }
+            }
         }
     }
 }

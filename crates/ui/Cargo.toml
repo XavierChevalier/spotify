@@ -21,6 +21,8 @@ slint-build = { workspace = true }
 
 [dev-dependencies]
 i-slint-backend-testing = { workspace = true }
+# Only the backends of Slint can open a keyboard or announce a camera cutout: the tests play one.
+i-slint-core = { version = "=1.19.1", default-features = false }
 sillon-application = { workspace = true, features = ["testing"] }
 criterion = { workspace = true }
 proptest = { workspace = true }

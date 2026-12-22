@@ -6,7 +6,7 @@ use slint::Global;
 
 use crate::{
     convert::{self, art, busy, card, cards, int, model, text},
-    generated as ui, language,
+    covers, generated as ui, language,
 };
 
 pub fn apply(window: &ui::AppWindow, update: ViewUpdate) {
@@ -45,7 +45,11 @@ fn shell(window: &ui::AppWindow, view: &view::ShellView) {
     shell.set_player_open(view.player_open);
     shell.set_queue_open(view.queue_open);
     shell.set_lyrics_open(view.lyrics_open);
+    let back_online = shell.get_offline() && !view.offline;
     shell.set_offline(view.offline);
+    if back_online {
+        covers::retry(window);
+    }
 }
 
 fn onboarding(window: &ui::AppWindow, view: &view::OnboardingView) {
@@ -91,6 +95,7 @@ fn search(window: &ui::AppWindow, view: &view::SearchView) {
     search.set_tracks(model(view.tracks.iter().map(convert::track)));
     search.set_cards(cards(&view.cards));
     search.set_no_match(view.no_match);
+    search.set_has_more(view.has_more);
 }
 
 fn library(window: &ui::AppWindow, view: &view::LibraryView) {

@@ -60,16 +60,8 @@ component Rising inherits Rectangle {
     }
 }
 
-export component AppWindow inherits Window {
-    title: "Sillon";
-    icon: Icons.mark;
-    background: Theme.ink;
-    default-font-family: Theme.font;
-    default-font-size: Theme.body;
-    default-font-weight: Theme.medium;
-    preferred-width: 390px;
-    preferred-height: 844px;
-
+// Everything the window shows, between the sides that the system keeps for itself.
+component Screen inherits Rectangle {
     // Follows the finger while dragging, else settles on the state of the shell.
     // 0: only the mini player shows. 1: the player covers the screen.
     private property <float> settled: Shell.player-open ? 1 : 0;
@@ -83,20 +75,6 @@ export component AppWindow inherits Window {
     animate drag {
         duration: root.dragging ? 0ms : Theme.screen;
         easing: Motion.curve;
-    }
-
-    // They change with the orientation, and are only known once the window shows.
-    private property <length> inset-top: root.safe-area-insets.top;
-    private property <length> inset-bottom: root.safe-area-insets.bottom;
-    changed inset-top => {
-        Theme.inset-top = root.inset-top;
-    }
-    changed inset-bottom => {
-        Theme.inset-bottom = root.inset-bottom;
-    }
-    init => {
-        Theme.inset-top = root.inset-top;
-        Theme.inset-bottom = root.inset-bottom;
     }
 
     function release(opened: bool, far-enough: bool) {
@@ -197,4 +175,38 @@ export component AppWindow inherits Window {
     }
 
     SheetHost { }
+}
+
+export component AppWindow inherits Window {
+    title: "Sillon";
+    icon: Icons.mark;
+    background: Theme.ink;
+    default-font-family: Theme.font;
+    default-font-size: Theme.body;
+    default-font-weight: Theme.medium;
+    preferred-width: 390px;
+    preferred-height: 844px;
+
+    // They change with the system bars, and are only known once the window shows.
+    private property <length> inset-top: root.safe-area-insets.top;
+    private property <length> inset-bottom: root.safe-area-insets.bottom;
+    private property <length> keyboard: root.virtual-keyboard-size.height;
+    changed inset-top => {
+        Theme.inset-top = root.inset-top;
+    }
+    changed inset-bottom => {
+        Theme.inset-bottom = root.inset-bottom;
+    }
+    changed keyboard => {
+        Theme.keyboard = root.keyboard;
+    }
+    init => {
+        Theme.inset-top = root.inset-top;
+        Theme.inset-bottom = root.inset-bottom;
+    }
+
+    Screen {
+        x: root.safe-area-insets.left;
+        width: root.width - root.safe-area-insets.left - root.safe-area-insets.right;
+    }
 }

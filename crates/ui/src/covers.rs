@@ -6,21 +6,31 @@
 
 use std::{
     cell::RefCell,
-    collections::{HashMap, HashSet, VecDeque},
+    collections::{HashMap, HashSet},
     rc::Rc,
     sync::Arc,
+    time::Duration,
 };
 
 use sillon_application::ports::ArtworkSource;
-use slint::{Color, ComponentHandle, Global, Image, Rgba8Pixel, SharedPixelBuffer, SharedString};
+use slint::{
+    Color, ComponentHandle, Global, Image, Rgba8Pixel, SharedPixelBuffer, SharedString, Timer,
+    TimerMode,
+};
 
 use crate::{
-    generated::{AppWindow, Covers},
+    generated::{AppWindow, Covers, Shell},
     tint,
 };
 
 /// About 40 MB of decoded images: several screens of small ones and a few large ones.
 const CAPACITY_BYTES: usize = 40 << 20;
+
+/// Before asking again for what could not be had, when the network is not what is missing. Doubles
+/// as long as nothing comes: some images are gone for good.
+const RETRY_DELAY: Duration = Duration::from_secs(30);
+/// Doubled at most this many times: about half an hour.
+const MOST_DOUBLINGS: u32 = 6;
 
 type Pixels = SharedPixelBuffer<Rgba8Pixel>;
 
@@ -28,46 +38,90 @@ struct Entry {
     image: Image,
     tint: Color,
     bytes: usize,
+    /// Generation of the last drawing that used it.
+    used: i32,
 }
 
-/// Decoded images, bounded. Evicts the least recently inserted first: covers come back from the
-/// disk in milliseconds, so tracking each use would cost more than it saves.
+/// Decoded images, bounded. Drops first those that have not been drawn for the longest time.
 struct Store {
     entries: HashMap<SharedString, Entry>,
-    order: VecDeque<SharedString>,
     /// On their way: not asked for twice.
     pending: HashSet<SharedString>,
+    /// Could not be had: not asked for again before `retry`.
+    failed: HashSet<SharedString>,
+    /// How many times what failed was asked for again since the last image arrived.
+    retries: u32,
     bytes: usize,
     capacity: usize,
+    /// Generation of the last drawing.
+    drawn: i32,
 }
 
 impl Store {
     fn new(capacity: usize) -> Self {
         Self {
             entries: HashMap::new(),
-            order: VecDeque::new(),
             pending: HashSet::new(),
+            failed: HashSet::new(),
+            retries: 0,
             bytes: 0,
             capacity,
+            drawn: 0,
         }
+    }
+
+    /// The image if it is there, for a drawing of this generation.
+    fn get(&mut self, url: &SharedString, generation: i32) -> Option<&Entry> {
+        self.drawn = generation;
+        let entry = self.entries.get_mut(url)?;
+        entry.used = generation;
+        Some(entry)
+    }
+
+    /// Whether to fetch an image that is not there.
+    fn wants(&mut self, url: &SharedString) -> bool {
+        !self.failed.contains(url) && self.pending.insert(url.clone())
     }
 
     fn insert(&mut self, url: SharedString, image: Image, tint: Color) {
         let size = image.size();
         let bytes = 4 * size.width as usize * size.height as usize;
         self.pending.remove(&url);
-        if let Some(previous) = self.entries.insert(url.clone(), Entry { image, tint, bytes }) {
+        self.retries = 0;
+        let entry = Entry { image, tint, bytes, used: self.drawn };
+        if let Some(previous) = self.entries.insert(url, entry) {
             self.bytes -= previous.bytes;
-        } else {
-            self.order.push_back(url);
         }
         self.bytes += bytes;
-        while self.bytes > self.capacity && self.order.len() > 1 {
-            let Some(oldest) = self.order.pop_front() else { break };
-            if let Some(entry) = self.entries.remove(&oldest) {
+        self.trim();
+    }
+
+    /// Images on screen stay, even when they are too many: a dropped one would be asked for again
+    /// at once, and its return would drop another, without end.
+    fn trim(&mut self) {
+        while self.bytes > self.capacity {
+            let idle = self.entries.iter().filter(|(_, entry)| entry.used != self.drawn);
+            let Some((url, _)) = idle.min_by_key(|(_, entry)| entry.used) else { break };
+            let url = url.clone();
+            if let Some(entry) = self.entries.remove(&url) {
                 self.bytes -= entry.bytes;
             }
         }
+    }
+
+    /// Tells how long to wait before a retry.
+    fn fail(&mut self, url: SharedString) -> Duration {
+        self.pending.remove(&url);
+        self.failed.insert(url);
+        RETRY_DELAY * 2_u32.pow(self.retries.min(MOST_DOUBLINGS))
+    }
+
+    /// Lets what failed be asked for again. False when nothing had failed.
+    fn retry(&mut self) -> bool {
+        let any = !self.failed.is_empty();
+        self.failed.clear();
+        self.retries += 1;
+        any
     }
 }
 
@@ -78,11 +132,11 @@ pub fn install(window: &AppWindow, source: Arc<dyn ArtworkSource>) {
     let weak = window.as_weak();
     covers.on_get({
         let store = store.clone();
-        move |url, _generation| {
-            if let Some(entry) = store.borrow().entries.get(&url) {
+        move |url, generation| {
+            if let Some(entry) = store.borrow_mut().get(&url, generation) {
                 return entry.image.clone();
             }
-            if store.borrow_mut().pending.insert(url.clone()) {
+            if store.borrow_mut().wants(&url) {
                 let weak = weak.clone();
                 let key = url.clone();
                 source.request(&url, Box::new(move |bytes| deliver(&weak, key, bytes.as_deref())));
@@ -97,23 +151,55 @@ pub fn install(window: &AppWindow, source: Arc<dyn ArtworkSource>) {
         move |url, image, tint| {
             store.borrow_mut().insert(url, image, tint);
             if let Some(window) = weak.upgrade() {
-                let covers = Covers::get(&window);
-                covers.set_generation(covers.get_generation().wrapping_add(1));
+                draw_again(&window);
             }
         }
     });
 
-    // Asked again the next time it is drawn, for example once the network is back.
+    let weak = window.as_weak();
+    let timer = Timer::default();
     covers.on_failed({
         let store = store.clone();
         move |url| {
-            store.borrow_mut().pending.remove(&url);
+            let delay = store.borrow_mut().fail(url);
+            let Some(window) = weak.upgrade() else { return };
+            // Without network, its return decides: see `retry`.
+            if !timer.running() && !Shell::get(&window).get_offline() {
+                let weak = weak.clone();
+                timer.start(TimerMode::SingleShot, delay, move || {
+                    if let Some(window) = weak.upgrade() {
+                        retry(&window);
+                    }
+                });
+            }
         }
     });
 
-    covers.on_tint(move |url, _generation, fallback| {
-        store.borrow().entries.get(&url).map_or(fallback, |entry| entry.tint)
+    let weak = window.as_weak();
+    covers.on_retry({
+        let store = store.clone();
+        move || {
+            let any = store.borrow_mut().retry();
+            if let Some(window) = weak.upgrade().filter(|_| any) {
+                draw_again(&window);
+            }
+        }
     });
+
+    covers.on_tint(move |url, generation, fallback| {
+        store.borrow_mut().get(&url, generation).map_or(fallback, |entry| entry.tint)
+    });
+}
+
+/// Asks again for the covers on screen that could not be had.
+pub fn retry(window: &AppWindow) {
+    Covers::get(window).invoke_retry();
+}
+
+/// Every cover on screen asks for its image again.
+fn draw_again(window: &AppWindow) {
+    let covers = Covers::get(window);
+    covers.set_generation(covers.get_generation().wrapping_add(1));
 }
 
 /// On a worker thread: decodes, then hands the result to the UI thread.
@@ -164,12 +250,65 @@ mod tests {
     #[test]
     fn the_store_stays_within_its_capacity_and_drops_the_oldest() {
         let mut store = Store::new(3 * 4 * 100);
-        for url in ["a", "b", "c", "d"] {
+        for (generation, url) in (0..).zip(["a", "b", "c", "d"]) {
+            assert!(store.get(&url.into(), generation).is_none());
             store.insert(url.into(), square(10), Color::default());
         }
         assert!(!store.entries.contains_key("a"));
         assert!(["b", "c", "d"].iter().all(|url| store.entries.contains_key(*url)));
         assert_eq!(store.bytes, 3 * 4 * 100);
+    }
+
+    #[test]
+    fn images_on_screen_stay_even_when_they_are_too_many() {
+        let on_screen = ["a", "b", "c", "d"].map(SharedString::from);
+        let mut store = Store::new(2 * 4 * 100);
+        store.insert("gone".into(), square(10), Color::default());
+        for generation in 1..10 {
+            for url in &on_screen {
+                if store.get(url, generation).is_none() && store.wants(url) {
+                    assert!(generation < 5, "{url} was dropped and is asked for again");
+                    store.insert(url.clone(), square(10), Color::default());
+                    // Drawn again only once, after several arrivals.
+                    break;
+                }
+            }
+        }
+        assert!(on_screen.iter().all(|url| store.entries.contains_key(url)));
+        assert!(!store.entries.contains_key("gone"));
+
+        // Another page: the store is within its bounds again.
+        store.get(&"other".into(), 10);
+        store.insert("other".into(), square(10), Color::default());
+        assert_eq!(store.bytes, 2 * 4 * 100);
+    }
+
+    #[test]
+    fn an_image_that_failed_waits_for_a_retry() {
+        let url = SharedString::from("a");
+        let mut store = Store::new(10_000);
+        assert!(!store.retry(), "nothing to ask for");
+        assert!(store.wants(&url));
+        assert!(!store.wants(&url), "it is on its way");
+        store.fail(url.clone());
+        assert!(!store.wants(&url));
+        assert!(store.retry());
+        assert!(store.wants(&url));
+    }
+
+    #[test]
+    fn an_image_that_never_comes_is_asked_for_less_and_less() {
+        let mut store = Store::new(10_000);
+        let mut miss = || {
+            let delay = store.fail("gone".into());
+            store.retry();
+            delay
+        };
+        assert_eq!([miss(), miss(), miss()], [RETRY_DELAY, RETRY_DELAY * 2, RETRY_DELAY * 4]);
+        let longest = (0..50).map(|_| miss()).max();
+        assert!(longest < Some(Duration::from_hours(1)));
+        store.insert("a".into(), square(10), Color::default());
+        assert_eq!(store.fail("b".into()), RETRY_DELAY, "the service answers");
     }
 
     #[test]
@@ -184,7 +323,7 @@ mod tests {
         let mut store = Store::new(10_000);
         store.insert("a".into(), square(10), Color::default());
         store.insert("a".into(), square(20), Color::default());
-        assert_eq!((store.bytes, store.order.len()), (4 * 400, 1));
+        assert_eq!((store.bytes, store.entries.len()), (4 * 400, 1));
     }
 
     #[test]

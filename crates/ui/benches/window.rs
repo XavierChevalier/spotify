@@ -25,7 +25,7 @@ const FRAME: Duration = Duration::from_millis(16);
 
 fn open() -> Ui {
     let ignore: Dispatch = Rc::new(|_| {});
-    let ui = Ui::new(&ignore, Arc::new(content::Covers), "fr").unwrap();
+    let ui = Ui::new(&ignore, Arc::new(content::Covers::default()), "fr").unwrap();
     ui.window().window().set_size(LogicalSize::new(390.0, 844.0));
     ui.window().show().unwrap();
     ui.draw(ViewUpdate::Player(content::player()));

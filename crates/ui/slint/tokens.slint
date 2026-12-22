@@ -45,9 +45,10 @@ export global Theme {
     out property <duration> state: self.reduced-motion ? 0ms : 220ms;
     out property <duration> screen: self.reduced-motion ? 0ms : 340ms;
 
-    // Room taken by the system bars. Set once by the app window.
+    // Room taken by the system bars, and by the keyboard while it is open. Set by the app window.
     in-out property <length> inset-top;
     in-out property <length> inset-bottom;
+    in-out property <length> keyboard;
     // Height covered by the floating pill and the mini player, for the end of scrolling lists.
     in-out property <length> dock-height: 144px;
 }

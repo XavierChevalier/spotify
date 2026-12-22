@@ -181,8 +181,9 @@ export component CollectionPage inherits Rectangle {
     }
 
     if Collection.busy.loading || Collection.busy.problem != Problem.none: BusyArea {
-        y: Theme.inset-top + 56px;
-        height: root.height - self.y - Theme.dock-height;
+        // Below what is already known. A tall header leaves little room: the message keeps its own.
+        y: min(header.preferred-height, root.height - self.height - Theme.dock-height);
+        height: max(root.height - header.preferred-height - Theme.dock-height, 192px);
         busy: Collection.busy;
     }
 

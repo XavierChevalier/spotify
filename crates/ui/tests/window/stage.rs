@@ -8,15 +8,19 @@ use std::{
 };
 
 use i_slint_backend_testing::{
-    ElementHandle, TestingBackend, TestingBackendOptions, mock_elapsed_time,
+    AccessibleRole, ElementHandle, TestingBackend, TestingBackendOptions, mock_elapsed_time,
+};
+use i_slint_core::{
+    InternalToken,
+    input::{TouchHistory, TouchPhase},
+    lengths::{LogicalEdges, logical_point_from_api},
+    platform::InternalEvent,
+    window::WindowInner,
 };
 use image::{Rgba, RgbaImage};
 use sillon_presentation::{Intent, ShellView, ViewUpdate};
 use sillon_ui::{Dispatch, Ui};
-use slint::{
-    LogicalPosition, LogicalSize,
-    platform::{PointerEventButton, WindowEvent},
-};
+use slint::{LogicalPosition, LogicalSize, platform::WindowEvent};
 
 use crate::content;
 
@@ -32,6 +36,7 @@ const ALLOWED: f64 = 0.000_1;
 /// The app's window in front of nobody. What the user does piles up in `intents`.
 pub struct Stage {
     ui: Ui,
+    artwork: Arc<content::Covers>,
     intents: Rc<RefCell<Vec<Intent>>>,
 }
 
@@ -49,17 +54,41 @@ impl Stage {
         let intents: Rc<RefCell<Vec<Intent>>> = Rc::default();
         let heard = intents.clone();
         let dispatch: Dispatch = Rc::new(move |intent| heard.borrow_mut().push(intent));
-        let ui = Ui::new(&dispatch, Arc::new(content::Covers), "en").expect("a window");
+        let artwork = Arc::new(content::Covers::default());
+        let ui = Ui::new(&dispatch, artwork.clone(), "en").expect("a window");
         let window = slint::ComponentHandle::window(ui.window());
         window.set_size(SIZE);
         slint::ComponentHandle::show(ui.window()).expect("a window");
-        let stage = Self { ui, intents };
+        let stage = Self { ui, artwork, intents };
         stage.draw(ViewUpdate::Shell(ShellView { signed_in: true, ..ShellView::default() }));
         stage
     }
 
     pub fn ui(&self) -> &Ui {
         &self.ui
+    }
+
+    pub fn artwork(&self) -> &content::Covers {
+        &self.artwork
+    }
+
+    /// Gives the window another shape, as a tablet or two apps side by side do, with the system bars
+    /// and the camera on its edges.
+    pub fn resize(&self, width: f32, height: f32, covered: LogicalEdges) {
+        let window = slint::ComponentHandle::window(self.ui.window());
+        window.set_size(LogicalSize::new(width, height));
+        WindowInner::from_pub(window).set_window_item_safe_area(covered);
+    }
+
+    /// Opens a keyboard at the bottom of the screen, as Android reports it.
+    pub fn open_keyboard(&self, height: f32) {
+        let window = slint::ComponentHandle::window(self.ui.window());
+        let size = window.size().to_logical(window.scale_factor());
+        window.set_virtual_keyboard(
+            LogicalPosition::new(0.0, size.height - height),
+            LogicalSize::new(size.width, height),
+            InternalToken,
+        );
     }
 
     pub fn draw(&self, update: ViewUpdate) {
@@ -109,9 +138,21 @@ impl Stage {
     }
 
     pub fn center_of(&self, label: &str) -> LogicalPosition {
+        center(&self.element(label))
+    }
+
+    /// Top and bottom of an element.
+    pub fn extent_of(&self, label: &str) -> (f32, f32) {
         let element = self.element(label);
-        let (at, size) = (element.absolute_position(), element.size());
-        LogicalPosition::new(at.x + size.width / 2.0, at.y + size.height / 2.0)
+        let top = element.absolute_position().y;
+        (top, top + element.size().height)
+    }
+
+    /// Where to tap to write in a field. Its title often has the same name.
+    pub fn field(&self, label: &str) -> LogicalPosition {
+        let mut found = ElementHandle::find_by_accessible_label(self.ui.window(), label)
+            .filter(|element| element.accessible_role() == Some(AccessibleRole::TextInput));
+        center(&found.next().unwrap_or_else(|| panic!("no field is called {label:?}")))
     }
 
     pub fn tap(&self, label: &str) {
@@ -136,17 +177,32 @@ impl Stage {
     /// The finger goes straight from one point to the other in `time`, without leaving the screen.
     pub fn slide(&self, from: LogicalPosition, to: LogicalPosition, time: Duration) {
         self.press(from);
+        self.move_from(from, to, time);
+    }
+
+    /// The finger stays where it is for `rest`, then goes away.
+    pub fn rest_then_slide(&self, from: LogicalPosition, to: LogicalPosition, rest: Duration) {
+        self.press(from);
+        self.wait(rest);
+        self.move_from(from, to, Duration::from_millis(300));
+        self.release(to);
+    }
+
+    fn move_from(&self, from: LogicalPosition, to: LogicalPosition, time: Duration) {
         let steps = u16::try_from((time.as_millis() / FRAME.as_millis()).max(1)).unwrap();
         for step in 1..=steps {
             let part = f32::from(step) / f32::from(steps);
-            self.wait(FRAME);
-            self.event(WindowEvent::PointerMoved {
-                position: LogicalPosition::new(
-                    from.x + (to.x - from.x) * part,
-                    from.y + (to.y - from.y) * part,
-                ),
-            });
+            self.drag_to(LogicalPosition::new(
+                from.x + (to.x - from.x) * part,
+                from.y + (to.y - from.y) * part,
+            ));
         }
+    }
+
+    /// One more frame, with the finger elsewhere.
+    pub fn drag_to(&self, position: LogicalPosition) {
+        self.wait(FRAME);
+        self.touch(position, TouchPhase::Moved);
     }
 
     pub fn swipe(&self, from: LogicalPosition, to: LogicalPosition, time: Duration) {
@@ -155,13 +211,33 @@ impl Stage {
         self.wait(Duration::from_millis(50));
     }
 
+    /// A mouse or a pen goes over the screen without touching it, then away.
+    pub fn hover(&self, from: LogicalPosition, to: LogicalPosition) {
+        for position in [from, to] {
+            self.event(WindowEvent::PointerMoved { position });
+            self.wait(FRAME);
+        }
+        self.event(WindowEvent::PointerExited);
+        self.wait(FRAME);
+    }
+
     fn press(&self, position: LogicalPosition) {
-        self.event(WindowEvent::PointerPressed { position, button: PointerEventButton::Left });
+        self.touch(position, TouchPhase::Started);
     }
 
     pub fn release(&self, position: LogicalPosition) {
-        self.event(WindowEvent::PointerReleased { position, button: PointerEventButton::Left });
-        self.event(WindowEvent::PointerExited);
+        self.touch(position, TouchPhase::Ended);
+    }
+
+    /// As Android sends them: Slint does not treat a finger like a mouse.
+    fn touch(&self, position: LogicalPosition, phase: TouchPhase) {
+        self.event(WindowEvent::internal(InternalEvent::Touch {
+            id: 0,
+            position: logical_point_from_api(position),
+            phase,
+            event_time: None,
+            history: TouchHistory::default(),
+        }));
     }
 
     pub fn write(&self, text: &str) {
@@ -216,6 +292,11 @@ impl Stage {
             );
         }
     }
+}
+
+fn center(element: &ElementHandle) -> LogicalPosition {
+    let (at, size) = (element.absolute_position(), element.size());
+    LogicalPosition::new(at.x + size.width / 2.0, at.y + size.height / 2.0)
 }
 
 fn looks() -> PathBuf {

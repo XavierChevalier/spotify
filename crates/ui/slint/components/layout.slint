@@ -1,9 +1,9 @@
-import { Theme } from "../tokens.slint";
+import { Motion, Theme } from "../tokens.slint";
 import { Icons } from "../icons.slint";
-import { Busy, Problem, TrackRow } from "../types.slint";
+import { Busy, Card, Problem, TrackRow } from "../types.slint";
 import { Items } from "../state.slint";
 import { Button, ButtonLook, Icon, IconButton } from "controls.slint";
-import { TrackRowItem } from "media.slint";
+import { CardTile, TrackRowItem } from "media.slint";
 import { Words } from "words.slint";
 
 export component Heading inherits Text {
@@ -21,6 +21,38 @@ export component SectionHeading inherits Rectangle {
         padding-right: Theme.gap-l;
         Heading {
             text: root.text;
+        }
+    }
+}
+
+// Cards that scroll sideways under a heading. Only the visible ones exist, as in `TrackList`: an
+// artist may have hundreds of records.
+export component Shelf inherits VerticalLayout {
+    in property <string> title;
+    in property <[Card]> cards;
+    spacing: Theme.gap-m;
+    SectionHeading {
+        text: root.title;
+    }
+    flick := Flickable {
+        height: 192px;
+        private property <length> step: 140px + Theme.gap-m;
+        private property <int> pool: ceil(self.width / self.step) + 1;
+        private property <int> first: max(0, floor((-self.content-x - Theme.gap-l) / self.step));
+        content-width: 2 * Theme.gap-l + root.cards.length * self.step - Theme.gap-m;
+
+        for slot in flick.pool: CardTile {
+            property <int> index: flick.first + mod(slot - flick.first, flick.pool);
+            visible: self.index < root.cards.length;
+            x: Theme.gap-l + self.index * flick.step;
+            y: 0;
+            card: root.cards[self.index];
+            clicked => {
+                Items.open(self.card.uri);
+            }
+            held => {
+                Items.show-actions(self.card.uri);
+            }
         }
     }
 }
@@ -142,13 +174,112 @@ export component PageBar inherits Rectangle {
     }
 }
 
+// A scrolling region that asks for fresh content when it is pulled down past its top. `Flickable`
+// says nothing of that gesture, but it takes the finger from what it contains: `grip` loses it while
+// `finger`, around it, still sees it pass.
+export component PullArea inherits Rectangle {
+    in property <length> content-height;
+    // Where the ring comes from.
+    in property <length> edge: Theme.inset-top;
+    out property <length> scrolled: -flick.content-y;
+
+    // How far to pull before it counts.
+    private property <length> reach: 96px;
+    private property <bool> dragged: finger.has-hover && !grip.has-hover;
+    // The finger went on after the top of the list, which was then at `start`.
+    private property <bool> pulling;
+    private property <length> start;
+    private property <length> distance: max(0px, finger.mouse-y - root.start);
+    private property <length> pull: root.dragged && root.pulling ? root.distance / (1 + root.distance / 200px) : 0px;
+    animate pull {
+        duration: root.dragged ? 0ms : Theme.state;
+        easing: Motion.curve;
+    }
+
+    function follow() {
+        if root.dragged && !root.pulling && root.scrolled <= 0px {
+            root.start = finger.mouse-y;
+            root.pulling = true;
+        } else if finger.mouse-y < root.start {
+            root.pulling = false;
+        }
+    }
+    changed dragged => {
+        if !root.dragged && root.pulling && root.distance >= root.reach {
+            Items.refresh();
+        }
+        root.pulling = false;
+        root.follow();
+    }
+
+    finger := TouchArea {
+        changed mouse-y => {
+            root.follow();
+        }
+        changed has-hover => {
+            if !self.has-hover {
+                grip.enabled = true;
+            }
+        }
+
+        flick := Flickable {
+            // Even a list that fits on the screen can be pulled.
+            content-height: max(root.height + 1px, root.content-height);
+
+            grip := TouchArea {
+                width: root.width;
+                height: flick.content-height;
+                // Leaves to the list the fingers that no button wants, until they go: the list only
+                // takes back in the first moments one that is held here.
+                pointer-event(event) => {
+                    if event.kind == PointerEventKind.down && event.touch-finger-id != 0 {
+                        self.enabled = false;
+                    }
+                }
+                @children
+            }
+        }
+    }
+
+    // Closes as the finger goes down, and is full when leaving refreshes.
+    if root.pull > 0px: Rectangle {
+        private property <angle> turn: min(359.9deg, root.distance / root.reach * 360deg);
+        y: root.edge + root.pull - self.height;
+        width: 40px;
+        height: 40px;
+        border-radius: 20px;
+        background: Theme.surface-high;
+        opacity: min(1, root.pull / self.height);
+        Path {
+            width: 20px;
+            height: 20px;
+            viewbox-width: 20;
+            viewbox-height: 20;
+            stroke: root.distance >= root.reach ? Theme.accent : Theme.text-dim;
+            stroke-width: 2.5px;
+            MoveTo {
+                x: 10;
+                y: 2;
+            }
+            ArcTo {
+                x: 10 + 8 * sin(turn);
+                y: 10 - 8 * cos(turn);
+                radius-x: 8;
+                radius-y: 8;
+                sweep: true;
+                large-arc: turn > 180deg;
+            }
+        }
+    }
+}
+
 // A list of tracks under a header, able to hold a whole library: only the visible rows exist.
 // Rows are recycled, so scrolling by one line updates one row.
 export component TrackList inherits Rectangle {
     in property <[TrackRow]> tracks;
     in property <length> header-height;
     in property <bool> show-numbers;
-    out property <length> scrolled: -flick.content-y;
+    out property <length> scrolled: list.scrolled;
 
     private property <length> row-height: 64px;
     private property <int> pool: ceil(root.height / root.row-height) + 2;
@@ -161,8 +292,8 @@ export component TrackList inherits Rectangle {
         }
     }
 
-    flick := Flickable {
-        content-height: max(root.height, root.header-height + root.tracks.length * root.row-height + Theme.dock-height + Theme.gap-xl);
+    list := PullArea {
+        content-height: root.header-height + root.tracks.length * root.row-height + Theme.dock-height + Theme.gap-xl;
 
         Rectangle {
             y: 0;

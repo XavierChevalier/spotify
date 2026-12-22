@@ -1,6 +1,14 @@
 //! Invented music. None of these artists, records or words exist.
 
-use std::{io::Cursor, time::Duration};
+use std::{
+    collections::BTreeSet,
+    io::Cursor,
+    sync::{
+        Mutex,
+        atomic::{AtomicBool, Ordering},
+    },
+    time::Duration,
+};
 
 use image::{ImageFormat, Rgb, RgbImage};
 use sillon_application::{
@@ -17,21 +25,43 @@ use sillon_presentation::{
     SheetView, Subtitle, TrackRow, TrackState,
 };
 
-/// Draws a pattern for each address, at once. Addresses with "missing" have no image.
-pub struct Covers;
+/// Draws a pattern for each address, at once, as large as the service does when the address says
+/// "full size".
+#[derive(Default)]
+pub struct Covers {
+    unreachable: AtomicBool,
+    requests: Mutex<Vec<String>>,
+}
+
+impl Covers {
+    pub fn set_reachable(&self, reachable: bool) {
+        self.unreachable.store(!reachable, Ordering::Relaxed);
+    }
+
+    /// Addresses asked for since the last call, in order.
+    pub fn requests(&self) -> Vec<String> {
+        std::mem::take(&mut self.requests.lock().unwrap())
+    }
+
+    /// The same, whatever the order and the number of times.
+    pub fn requested(&self) -> BTreeSet<String> {
+        self.requests().into_iter().collect()
+    }
+}
 
 impl ArtworkSource for Covers {
     fn request(&self, url: &str, done: Box<dyn FnOnce(Option<Vec<u8>>) + Send>) {
-        done((!url.contains("missing")).then(|| cover(url)));
+        self.requests.lock().unwrap().push(url.to_owned());
+        done((!self.unreachable.load(Ordering::Relaxed)).then(|| cover(url)));
     }
 }
 
 fn cover(url: &str) -> Vec<u8> {
-    const SIDE: u32 = 160;
+    let side = if url.contains("full size") { 300 } else { 160 };
     let seed = url.bytes().fold(7_u32, |seed, byte| seed.wrapping_mul(31) ^ u32::from(byte));
     let [red, green, blue, width] = seed.wrapping_mul(2_654_435_761).to_be_bytes();
     let width = 14 + u32::from(width % 5) * 6;
-    let picture = RgbImage::from_fn(SIDE, SIDE, |x, y| {
+    let picture = RgbImage::from_fn(side, side, |x, y| {
         let band = if seed.is_multiple_of(2) { x + y } else { y + (x / 8) * 3 };
         let light = if (band / width).is_multiple_of(2) { 3 } else { 5 };
         Rgb([red, green, blue].map(|channel| 30 + channel / 8 * light))
@@ -220,6 +250,19 @@ pub fn artist_page() -> ArtistView {
     }
 }
 
+/// What is known of an artist before their music comes.
+pub fn awaited_artist() -> ArtistView {
+    let nothing = ArtistView { busy: BusyState::Loading, ..ArtistView::default() };
+    let ArtistView { uri, name, artwork, followed, .. } = artist_page();
+    ArtistView { uri, name, artwork, followed, ..nothing }
+}
+
+/// An artist with a long discography.
+pub fn prolific_artist() -> ArtistView {
+    let records = (0..200).map(|number| album(&format!("full size {number}"), "Ondine Varel"));
+    ArtistView { albums: records.collect(), ..artist_page() }
+}
+
 pub fn player() -> PlayerView {
     PlayerView {
         visible: true,
@@ -271,6 +314,16 @@ pub fn lyrics() -> LyricsView {
         starts: (0..7).map(|line| Duration::from_secs(20 + line * 5)).collect(),
         active: Some(3),
         provider: "Exemple".into(),
+        ..LyricsView::default()
+    }
+}
+
+/// Too long for one screen.
+pub fn long_lyrics(active: Option<usize>) -> LyricsView {
+    LyricsView {
+        lines: (0..40).map(|number| format!("Vers inventé {number}").into()).collect(),
+        starts: (0..40).map(|line| Duration::from_secs(20 + line * 5)).collect(),
+        active,
         ..LyricsView::default()
     }
 }

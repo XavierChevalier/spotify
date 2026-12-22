@@ -3,6 +3,9 @@ plugins {
     id("org.jetbrains.kotlin.android")
 }
 
+// Processors to build for, as compiled by scripts/build-apk.sh.
+val abis = (findProperty("sillon.abis") as String? ?: "arm64-v8a,armeabi-v7a,x86_64").split(",")
+
 // Signing values come from the environment, never from the repository.
 val releaseKeystore: String? = System.getenv("SILLON_KEYSTORE")
 
@@ -43,7 +46,7 @@ android {
         abi {
             isEnable = true
             reset()
-            include("arm64-v8a", "armeabi-v7a", "x86_64")
+            include(*abis.toTypedArray())
             isUniversalApk = false
         }
     }

@@ -69,8 +69,9 @@ jobs:
       - run: rustup target add aarch64-linux-android
       - uses: Swatinem/rust-cache@v2
       - run: cargo install cargo-ndk --locked
-      - run: scripts/build-apk.sh debug arm64-v8a
+      # The one to install: a debug build is ten times larger, and too slow to judge.
+      - run: scripts/build-apk.sh release arm64-v8a
       - uses: actions/upload-artifact@v4
         with:
-          name: sillon-debug-apk
-          path: android/app/build/outputs/apk/debug/*.apk
+          name: sillon-apk
+          path: android/app/build/outputs/apk/release/*.apk

@@ -36,5 +36,14 @@ export RUSTFLAGS="${RUSTFLAGS:-} -C link-arg=-Wl,-z,max-page-size=16384"
 cargo ndk "${targets[@]}" --platform 26 -o android/app/src/main/jniLibs \
     build --package sillon-android --lib --locked "${profile[@]}"
 
-(cd android && ./gradlew "$task")
-find android/app/build/outputs/apk -name '*.apk' -exec ls -lh {} +
+apks="android/app/build/outputs/apk/$variant"
+rm -rf "$apks"
+(cd android && ./gradlew "$task" "-Psillon.abis=$(IFS=,; echo "${abis[*]}")")
+
+# An APK without its native code installs, then crashes at once.
+for abi in "${abis[@]}"; do
+    apk=$(find "$apks" -name "*-$abi-*.apk")
+    [ -n "$apk" ] && unzip -l "$apk" | grep -q "lib/$abi/libsillon.so" ||
+        { echo "no native code for $abi" >&2; exit 1; }
+done
+ls -lh "$apks"/*.apk

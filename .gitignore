@@ -1,0 +1,13 @@
+/target
+/target-*
+*.keystore
+*.jks
+local.properties
+android/.gradle
+android/build
+android/app/build
+android/app/src/main/jniLibs
+.idea
+.DS_Store
+# Visual regression output (actual + diff images of failing runs)
+crates/ui/tests/snapshots/failures

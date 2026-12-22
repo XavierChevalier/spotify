@@ -12,6 +12,10 @@ use crate::ports::{Clock, JobRunner, PageCache, PortError, PortResult};
 /// Called on the asking thread first, then on a worker.
 pub type Delivery<T> = Arc<dyn Fn(PortResult<T>) + Send + Sync>;
 
+/// Told how a refresh the user asked for ended, after its content if it brought any. An error that
+/// leaves the page as it was is told here only.
+pub type Ending = Arc<dyn Fn(PortResult<()>) + Send + Sync>;
+
 /// Moment at which a page started to be fetched or edited.
 #[derive(Clone, Copy, Debug)]
 pub(super) struct Ticket(u64);
@@ -138,16 +142,19 @@ fn serialize<T: Serialize>(page: &T) -> PortResult<String> {
     serde_json::to_string(page).map_err(|error| PortError::Storage(error.to_string()))
 }
 
-/// A page as fetched. One that is `complete: false` lacks a part that failed for a moment: good
-/// enough when there is nothing else, not worth keeping.
+/// A page as fetched.
 pub(super) struct Fetched<T> {
     pub page: T,
+    /// Whether it is worth keeping. Otherwise it is only good enough when there is nothing else.
     pub complete: bool,
+    /// Why a part is missing or old, when it may come another time.
+    pub setback: Option<PortError>,
 }
 
 struct Waiter<T> {
     shown: Option<T>,
     deliver: Delivery<T>,
+    ending: Option<Ending>,
 }
 
 /// One kind of page, shown from the cache first and refreshed when it is no longer fresh.
@@ -164,22 +171,24 @@ impl<T: Serialize + DeserializeOwned + Clone + PartialEq + Send + 'static> Shelf
         Arc::new(Self { pages, jobs, fetches: Mutex::default() })
     }
 
-    /// `is_fresh` gets the kept page and its age. Requests for the same page share one `fetch`.
+    /// `is_fresh` gets the kept page and its age. It has no say when there is an `ending`: the user
+    /// insists. Requests for the same page share one `fetch`.
     pub fn show(
         self: &Arc<Self>,
         key: String,
         deliver: Delivery<T>,
+        ending: Option<Ending>,
         is_fresh: impl FnOnce(&T, Duration) -> bool,
         fetch: impl FnOnce() -> PortResult<Fetched<T>> + Send + 'static,
     ) {
         let kept = self.pages.read::<T>(&key);
         if let Some((page, age)) = &kept {
             deliver(Ok(page.clone()));
-            if is_fresh(page, *age) {
+            if ending.is_none() && is_fresh(page, *age) {
                 return;
             }
         }
-        let waiter = Waiter { shown: kept.map(|(page, _)| page), deliver };
+        let waiter = Waiter { shown: kept.map(|(page, _)| page), deliver, ending };
         let first = {
             let mut fetches = self.fetches.lock();
             let waiting = fetches.entry(key.clone()).or_default();
@@ -199,8 +208,12 @@ impl<T: Serialize + DeserializeOwned + Clone + PartialEq + Send + 'static> Shelf
         let better = answer
             .as_ref()
             .is_ok_and(|fetched| fetched.complete && self.pages.store(ticket, key, &fetched.page));
+        let outcome = match &answer {
+            Ok(fetched) => fetched.setback.clone().map_or(Ok(()), Err),
+            Err(error) => Err(error.clone()),
+        };
         let waiting = self.fetches.lock().remove(key).unwrap_or_default();
-        for Waiter { shown, deliver } in waiting {
+        for Waiter { shown, deliver, ending } in waiting {
             match (&answer, shown) {
                 (Ok(fetched), Some(shown)) if better && fetched.page != shown => {
                     deliver(Ok(fetched.page.clone()));
@@ -208,6 +221,9 @@ impl<T: Serialize + DeserializeOwned + Clone + PartialEq + Send + 'static> Shelf
                 (Ok(fetched), None) => deliver(Ok(fetched.page.clone())),
                 (Err(error), None) => deliver(Err(error.clone())),
                 (_, Some(_)) => {}
+            }
+            if let Some(ending) = ending {
+                ending(outcome.clone());
             }
         }
     }

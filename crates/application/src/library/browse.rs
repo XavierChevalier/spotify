@@ -5,7 +5,7 @@ use sillon_domain::{Album, AlbumId, Artist, ArtistId, Lyrics, PlaylistId, Track,
 
 use super::{
     Library, Pages,
-    pages::{Delivery, Fetched, Shelf},
+    pages::{Delivery, Ending, Fetched, Shelf},
 };
 use crate::ports::{
     AlbumDetail, ArtistInsights, Catalog, JobRunner, LyricsProvider, PlaylistDetail, PortError,
@@ -62,8 +62,8 @@ pub struct Browse {
     artists: Arc<Shelf<ArtistPage>>,
     playlists: Arc<Shelf<PlaylistDetail>>,
     lyrics: Arc<Shelf<Option<Arc<Lyrics>>>>,
-    /// Fetches even what looks fresh.
-    insists: bool,
+    /// The user insists: fetches even what looks fresh, and tells how it ended.
+    ending: Option<Ending>,
 }
 
 pub(super) fn playlist_key(id: &PlaylistId) -> String {
@@ -71,7 +71,7 @@ pub(super) fn playlist_key(id: &PlaylistId) -> String {
 }
 
 fn complete<T>(page: T) -> Fetched<T> {
-    Fetched { page, complete: true }
+    Fetched { page, complete: true, setback: None }
 }
 
 impl Browse {
@@ -81,45 +81,47 @@ impl Browse {
             artists: Shelf::new(&ports.pages, &ports.jobs),
             playlists: Shelf::new(&ports.pages, &ports.jobs),
             lyrics: Shelf::new(&ports.pages, &ports.jobs),
-            insists: false,
+            ending: None,
             ports,
         })
     }
 
     /// The same pages, always fetched: the user asks for the current version, and knows better than
-    /// the age of the kept one.
-    pub fn insisting(&self) -> Arc<Self> {
-        Arc::new(Self { insists: true, ..self.clone() })
+    /// the age of the kept one. `ending` is told once for each page asked for.
+    pub fn insisting(&self, ending: Ending) -> Arc<Self> {
+        Arc::new(Self { ending: Some(ending), ..self.clone() })
     }
 
     pub fn album(&self, id: &AlbumId, deliver: Delivery<AlbumDetail>) {
-        let (catalog, id, insists) = (Arc::clone(&self.ports.catalog), id.clone(), self.insists);
+        let (catalog, id) = (Arc::clone(&self.ports.catalog), id.clone());
         self.albums.show(
             format!("album:{id}"),
             deliver,
-            move |_, age| !insists && age < ALBUM_LIMIT,
+            self.ending.clone(),
+            |_, age| age < ALBUM_LIMIT,
             move || catalog.album(&id).map(complete),
         );
     }
 
     pub fn artist(self: &Arc<Self>, id: &ArtistId, deliver: Delivery<ArtistPage>) {
-        let (browse, id, insists) = (Arc::clone(self), id.clone(), self.insists);
+        let (browse, id) = (Arc::clone(self), id.clone());
         self.artists.show(
             format!("artist:{id}"),
             deliver,
-            move |_, age| !insists && age < ARTIST_LIMIT,
+            self.ending.clone(),
+            |_, age| age < ARTIST_LIMIT,
             move || browse.fetch_artist(&id),
         );
     }
 
     pub fn playlist(self: &Arc<Self>, id: &PlaylistId, deliver: Delivery<PlaylistDetail>) {
-        let (browse, id, insists) = (Arc::clone(self), id.clone(), self.insists);
+        let (browse, id) = (Arc::clone(self), id.clone());
         let listed = self.ports.library.listed_playlist(&id);
         self.playlists.show(
             playlist_key(&id),
             deliver,
+            self.ending.clone(),
             move |page, age| match listed {
-                _ if insists => false,
                 Some(listed) => listed.snapshot == page.playlist.snapshot,
                 None => age < PLAYLIST_LIMIT,
             },
@@ -129,14 +131,12 @@ impl Browse {
 
     /// `Ok(None)` when the track has no lyrics.
     pub fn lyrics(&self, id: &TrackId, deliver: Delivery<Option<Arc<Lyrics>>>) {
-        let (lyrics, id, insists) = (Arc::clone(&self.ports.lyrics), id.clone(), self.insists);
+        let (lyrics, id) = (Arc::clone(&self.ports.lyrics), id.clone());
         self.lyrics.show(
             format!("lyrics:{id}"),
             deliver,
-            move |lyrics, age| {
-                let limit = if lyrics.is_some() { LYRICS_LIMIT } else { NO_LYRICS_LIMIT };
-                !insists && age < limit
-            },
+            self.ending.clone(),
+            |lyrics, age| age < if lyrics.is_some() { LYRICS_LIMIT } else { NO_LYRICS_LIMIT },
             move || lyrics.lyrics(&id).map(complete),
         );
     }
@@ -148,9 +148,11 @@ impl Browse {
             .popular_tracks(&detail.artist)
             .or_else(|_| self.search_popular_tracks(&detail.artist));
         let related = insights.related_artists(id);
-        let failed = |error: Option<&PortError>| error.is_some_and(PortError::is_transient);
+        let failures = [popular.as_ref().err(), related.as_ref().err()];
+        let setback = failures.into_iter().flatten().find(|error| error.is_transient()).cloned();
         Ok(Fetched {
-            complete: !failed(popular.as_ref().err()) && !failed(related.as_ref().err()),
+            complete: setback.is_none(),
+            setback,
             page: ArtistPage {
                 artist: detail.artist,
                 albums: detail.albums,
@@ -185,19 +187,19 @@ impl Browse {
 
     fn fetch_playlist(&self, id: &PlaylistId) -> PortResult<Fetched<PlaylistDetail>> {
         let mut detail = self.ports.catalog.playlist(id)?;
-        let mut complete = true;
+        let mut setback = None;
         if detail.tracks.is_none()
             && let Some(hidden) = &self.ports.hidden_playlists
         {
             match hidden.tracks(id) {
                 Ok(tracks) => detail.tracks = Some(tracks),
-                Err(error) => complete = !error.is_transient(),
+                Err(error) => setback = Some(error).filter(PortError::is_transient),
             }
         }
         // The listing then knows the same version, which is what tells that the page is fresh.
         if !self.ports.pages.is_held(&playlist_key(id)) {
             self.ports.library.playlist_changed(detail.playlist.clone());
         }
-        Ok(Fetched { page: detail, complete })
+        Ok(Fetched { page: detail, complete: setback.is_none(), setback })
     }
 }

@@ -129,11 +129,69 @@ fn each_kind_of_page_stays_fresh_for_its_own_time() {
 fn a_fresh_page_is_fetched_again_when_the_user_insists() {
     for (call, _, ask) in kinds() {
         let (world, browse) = world_with_every_kind();
-        for browse in [&browse, &browse, &browse.insisting()] {
+        for browse in [&browse, &browse, &browse.insisting(Arc::new(|_| {}))] {
             ask(browse);
             world.jobs.run_all();
         }
         assert_eq!(world.catalog.script.calls(call), 2, "{call:?}");
+    }
+}
+
+#[test]
+fn the_user_who_insists_learns_how_it_ended() {
+    for (call, _, ask) in kinds() {
+        let (world, browse) = world_with_every_kind();
+        ask(&browse);
+        world.jobs.run_all();
+
+        let ending = Received::default();
+        let insist = || {
+            ask(&browse.insisting(ending.sink()));
+            assert_eq!(ending.take(), [], "{call:?}: the service has not answered yet");
+            world.jobs.run_all();
+            ending.only()
+        };
+        assert_eq!(insist(), Ok(()), "{call:?}: nothing new is an answer too");
+        world.catalog.script.fail_once(call, PortError::Offline);
+        assert_eq!(insist(), Err(PortError::Offline), "{call:?}");
+        assert_eq!(insist(), Ok(()), "{call:?}");
+    }
+}
+
+#[test]
+fn a_page_stays_as_it_is_when_the_user_insists_in_vain() {
+    let world = World::new();
+    let browse = world.browse();
+    let old = world.publish_album("a");
+    open(&world, |deliver| browse.album(&"one".into(), deliver));
+
+    let ending = Received::default();
+    let insist = || {
+        let browse = browse.insisting(ending.sink());
+        open(&world, |deliver| browse.album(&"one".into(), deliver))
+    };
+    assert_eq!(insist(), [Ok(old.clone())], "the same content is not delivered twice");
+    let new = world.publish_album("a b");
+    world.catalog.script.fail_once(CatalogCall::Album, PortError::Offline);
+    assert_eq!(insist(), [Ok(old.clone())]);
+    assert_eq!(insist(), [Ok(old), Ok(new)]);
+}
+
+#[test]
+fn a_part_that_could_not_be_refreshed_is_told_to_the_user_who_insists() {
+    for (error, ended) in [
+        (PortError::Offline, Err(PortError::Offline)),
+        // It will never come: trying again is of no use.
+        (PortError::Unsupported, Ok(())),
+    ] {
+        let (world, browse) = world_with_every_kind();
+        open(&world, |deliver| browse.artist(&"ana".into(), deliver));
+        world.catalog.script.fail(CatalogCall::RelatedArtists, error);
+        let ending = Received::default();
+        open(&world, |deliver| {
+            browse.insisting(ending.sink()).artist(&"ana".into(), deliver);
+        });
+        assert_eq!(ending.only(), ended);
     }
 }
 
@@ -292,7 +350,9 @@ fn a_playlist_the_listing_believes_current_can_be_brought_up_to_date() {
     world.sync().unwrap();
     open(&world, |deliver| browse.playlist(&"mix".into(), deliver));
     let new = world.publish_playlist("2", Some("a b"));
-    let pages = open(&world, |deliver| browse.insisting().playlist(&"mix".into(), deliver));
+    let pages = open(&world, |deliver| {
+        browse.insisting(Arc::new(|_| {})).playlist(&"mix".into(), deliver);
+    });
     assert_eq!(pages, [Ok(old), Ok(new.clone())]);
     // It is then what everyone sees.
     assert_eq!(open(&world, |deliver| browse.playlist(&"mix".into(), deliver)), [Ok(new)]);

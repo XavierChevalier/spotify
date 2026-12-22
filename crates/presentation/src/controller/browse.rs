@@ -215,7 +215,7 @@ impl Controller {
         }
         match (self.navigation.page(), self.navigation.tab()) {
             (Some(Route::LikedTracks), _) | (None, Tab::Library) => self.sync(),
-            (Some(_), _) => self.load_page_with(&self.cases.browse.insisting()),
+            (Some(_), _) => self.load_page_with(&self.cases.browse.insisting(Arc::new(|_| {}))),
             (None, Tab::Listen) => self.load_home(),
             (None, Tab::Search) if self.search.has_failed() => self.cases.search.more(),
             (None, Tab::Search) => {}

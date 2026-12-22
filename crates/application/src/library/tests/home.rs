@@ -226,3 +226,36 @@ fn a_card_of_an_album_keeps_its_artists() {
     let expected = HomeItem::Album { album: album.reference(), artists: album.artists };
     assert_eq!(page.sections[0].items, [expected]);
 }
+
+#[test]
+fn the_user_who_refreshes_learns_what_could_not_be_reached() {
+    let world = furnished();
+    let home = world.home();
+    let known = world.page(&home);
+    let refresh = || {
+        let (screen, ending) = (Received::default(), Received::default());
+        home.refresh(screen.sink(), ending.sink());
+        world.jobs.run_all();
+        assert_eq!(screen.take(), [Ok(known.clone())], "what is known stays");
+        ending.only()
+    };
+    assert_eq!(refresh(), Ok(()));
+    world.remote.script.fail(LibraryCall::TopTracks, PortError::Offline);
+    assert_eq!(refresh(), Err(PortError::Offline));
+}
+
+#[test]
+fn a_section_the_account_cannot_have_is_no_failure_of_the_refresh() {
+    let world = furnished();
+    let refresh = || {
+        let ending = Received::default();
+        world.home().refresh(Arc::new(|_| {}), ending.sink());
+        world.jobs.run_all();
+        ending.only()
+    };
+    world.remote.script.fail(LibraryCall::RecentlyPlayed, PortError::Forbidden);
+    assert_eq!(refresh(), Ok(()));
+    // Nor does it hide one that is.
+    world.remote.script.fail(LibraryCall::TopTracks, PortError::Offline);
+    assert_eq!(refresh(), Err(PortError::Offline));
+}

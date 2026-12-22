@@ -29,7 +29,7 @@ pub use collection::{Library, LibraryPorts};
 pub(crate) use home::RESUME_KEY;
 pub use home::{Home, HomeItem, HomePage, HomePorts, HomeSection, HomeSectionKind};
 pub use item::MediaItem;
-pub use pages::{Delivery, Pages};
+pub use pages::{Delivery, Ending, Pages};
 pub use playlists::{PlaylistEdit, PlaylistSink, Playlists, PlaylistsPorts};
 pub(crate) use search::RECENT_SEARCHES_KEY;
 pub use search::{Search, SearchPorts, SearchSink, SearchStatus, SearchView};

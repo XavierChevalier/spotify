@@ -10,7 +10,7 @@ use sillon_domain::{Album, AlbumRef, Artist, ArtistId, ArtistRef, MediaUri, Play
 use super::{
     Library, Pages,
     item::MediaItem,
-    pages::{Delivery, Fetched, Shelf},
+    pages::{Delivery, Ending, Fetched, Shelf},
     sequencer::Sequencer,
 };
 use crate::ports::{Clock, History, JobRunner, PortError, PortResult, StateStore, TimeRange};
@@ -110,8 +110,18 @@ impl Home {
     /// A section that cannot be built is left out; when the reason is temporary (no network), its
     /// last known version stays. The page only fails when there is nothing at all to show.
     pub fn load(self: &Arc<Self>, deliver: Delivery<HomePage>) {
+        self.show(deliver, None);
+    }
+
+    /// The same for the user who asks for it: `ending` tells them what could not be reached.
+    pub fn refresh(self: &Arc<Self>, deliver: Delivery<HomePage>, ending: Ending) {
+        self.show(deliver, Some(ending));
+    }
+
+    fn show(self: &Arc<Self>, deliver: Delivery<HomePage>, ending: Option<Ending>) {
         let home = Arc::clone(self);
-        self.shelf.show(HOME_KEY.to_owned(), deliver, |_, _| false, move || home.build());
+        let key = HOME_KEY.to_owned();
+        self.shelf.show(key, deliver, ending, |_, _| false, move || home.build());
     }
 
     /// Remembers that the user started an album, a playlist or an artist from Sillon. The history
@@ -177,7 +187,7 @@ impl Home {
         let albums = self.ports.library.albums();
         let day = self.ports.clock.unix_ms() / DAY_MS;
 
-        let mut failure = None;
+        let mut failure: Option<PortError> = None;
         let sections = [
             (HomeSectionKind::Resume, Ok(resume)),
             (HomeSectionKind::RecentlyPlayed, recent.as_deref().map(track_items)),
@@ -187,7 +197,10 @@ impl Home {
         ];
         let sections = sections.into_iter().filter_map(|(kind, items)| {
             let items = items.unwrap_or_else(|error| {
-                failure.get_or_insert_with(|| error.clone());
+                // One that may pass is worth telling before one that will not.
+                if !failure.as_ref().is_some_and(PortError::is_transient) {
+                    failure = Some(error.clone());
+                }
                 let known = last_section(kind).filter(|_| error.is_transient());
                 known.map(|section| section.items.clone()).unwrap_or_default()
             });
@@ -196,7 +209,11 @@ impl Home {
         let page = HomePage { sections: sections.collect() };
         match failure {
             Some(error) if page.sections.is_empty() => Err(error),
-            _ => Ok(Fetched { page, complete: true }),
+            // The sections that failed for a moment are those of the last known page.
+            failure => {
+                let setback = failure.filter(PortError::is_transient);
+                Ok(Fetched { page, complete: true, setback })
+            }
         }
     }
 }

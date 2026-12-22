@@ -28,6 +28,9 @@ export component Toast inherits Rectangle {
         if Notice.kind == NoticeKind.playlist-updated {
             return @tr("“{}” is up to date.", Notice.text);
         }
+        if Notice.kind == NoticeKind.cache-cleared {
+            return @tr("The cache is empty.");
+        }
         return @tr("That did not work.") + " " + Words.problem(Notice.problem);
     }
 

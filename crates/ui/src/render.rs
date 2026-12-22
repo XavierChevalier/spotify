@@ -177,9 +177,10 @@ fn player(window: &ui::AppWindow, view: &view::PlayerView) {
     player.set_title(text(&view.title));
     player.set_artists(text(&view.artists));
     player.set_art(art(view.artwork.as_ref()));
-    player.set_previous_art(art(view.previous_artwork.as_ref()));
     player.set_next_art(art(view.next_artwork.as_ref()));
-    player.set_context_title(text(&view.context_title));
+    let (origin, name) = convert::origin(&view.origin);
+    player.set_origin(origin);
+    player.set_origin_name(name);
     player.set_length(view.duration.as_millis().try_into().unwrap_or(i64::MAX));
     player.set_progress(convert::fraction(view.position, view.duration));
     player.set_elapsed(convert::clock(view.position));
@@ -200,7 +201,6 @@ fn queue(window: &ui::AppWindow, view: &view::QueueView) {
     queue.set_current(view.current.as_ref().map(convert::track).unwrap_or_default());
     queue.set_upcoming(model(view.manual.iter().chain(&view.following).map(convert::queue_row)));
     queue.set_manual_count(int(view.manual.len()));
-    queue.set_context_title(text(&view.context_title));
     queue.set_editable(view.editable);
 }
 
@@ -224,6 +224,8 @@ fn lyrics(window: &ui::AppWindow, view: &view::LyricsView) {
 fn devices(window: &ui::AppWindow, view: &view::DevicesView) {
     let sheet = ui::Sheet::get(window);
     sheet.set_devices_busy(busy(&view.busy));
+    sheet.set_can_play_here(view.here.is_some());
+    sheet.set_plays_here(view.here == Some(true));
     sheet.set_devices(model(view.devices.iter().map(convert::device)));
 }
 

@@ -17,10 +17,10 @@ pub enum Intent {
     Resumed,
     /// The app is no longer visible: save, poll less.
     Paused,
-    /// About once a second while something plays or loads.
+    /// The time given by [`Controller::next_wakeup`](crate::Controller::next_wakeup) has come.
     Tick,
-    /// The browser came back to `sillon://callback…`.
-    RedirectReceived(String),
+    /// The phone found or lost the network.
+    Online(bool),
     Media(MediaCommand),
 
     // --- Navigation ---
@@ -40,7 +40,10 @@ pub enum Intent {
     /// A track row of the visible page was tapped: play the page from there.
     PlayRow(usize),
     /// Plays a whole page or card. `shuffled: None` keeps the current mode.
-    PlayAll { uri: Option<MediaUri>, shuffled: Option<bool> },
+    PlayAll {
+        uri: Option<MediaUri>,
+        shuffled: Option<bool>,
+    },
     /// Opens the sheet of actions for a track, album, artist or playlist.
     ShowActions(MediaUri),
     /// An entry of the open sheet was chosen.
@@ -63,13 +66,18 @@ pub enum Intent {
     QueueJump(EntryId),
     QueueRemove(EntryId),
     /// Drop `entry` at this index of the upcoming list.
-    QueueMove { entry: EntryId, to: usize },
+    QueueMove {
+        entry: EntryId,
+        to: usize,
+    },
     QueueClear,
     /// `None` turns the timer off; `Some(ZERO)` stops at the end of the track.
     SetSleepTimer(Option<Duration>),
     ShowSleepTimer,
     ShowDevices,
     SelectDevice(DeviceId),
+    /// Take the music back from another player.
+    PlayHere,
 
     // --- Search ---
     QueryChanged(String),
@@ -85,10 +93,19 @@ pub enum Intent {
     SetLibraryGrid(bool),
     FilterLibrary(String),
     ShowCreatePlaylist,
-    CreatePlaylist { name: String, description: String },
-    RenamePlaylist { name: String, description: String },
+    CreatePlaylist {
+        name: String,
+        description: String,
+    },
+    RenamePlaylist {
+        name: String,
+        description: String,
+    },
     /// Drag and drop inside an editable playlist.
-    MovePlaylistTrack { from: usize, to: usize },
+    MovePlaylistTrack {
+        from: usize,
+        to: usize,
+    },
     /// Search inside the open page.
     FilterPage(String),
 

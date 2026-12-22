@@ -55,7 +55,7 @@ impl Ui {
     }
 
     /// A handle that can be given to the core: it may be called from any thread.
-    pub fn view(&self, leave: impl Fn() + Send + Sync + 'static) -> impl View + use<> {
+    pub fn view<F: Fn() + Send + Sync + 'static>(&self, leave: F) -> impl View + use<F> {
         RemoteView { window: self.window.as_weak(), leave: Box::new(leave) }
     }
 

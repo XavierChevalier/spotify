@@ -1,10 +1,11 @@
 import { Motion, Theme } from "../tokens.slint";
 import { Icons } from "../icons.slint";
-import { Queue, Shell } from "../state.slint";
+import { Player, Queue, Shell } from "../state.slint";
 import { QueueRow } from "../types.slint";
 import { Icon, IconButton } from "../components/controls.slint";
 import { Heading } from "../components/layout.slint";
 import { TrackRowItem } from "../components/media.slint";
+import { Words } from "../components/words.slint";
 
 // What plays next. Rows are dragged by their handle; the others make room while one is lifted.
 export component QueuePage inherits Rectangle {
@@ -105,7 +106,7 @@ export component QueuePage inherits Rectangle {
                     width: parent.width - 2 * Theme.gap-l;
                     height: root.heading-height;
                     vertical-alignment: center;
-                    text: root.has-manual ? @tr("Added by you") : @tr("Next from {}", Queue.context-title);
+                    text: root.has-manual ? @tr("Added by you") : Words.next-from(Player.origin, Player.origin-name);
                 }
                 if root.has-manual && Queue.upcoming.length > Queue.manual-count: Heading {
                     x: Theme.gap-l;
@@ -113,7 +114,7 @@ export component QueuePage inherits Rectangle {
                     width: parent.width - 2 * Theme.gap-l;
                     height: root.heading-height;
                     vertical-alignment: center;
-                    text: @tr("Next from {}", Queue.context-title);
+                    text: Words.next-from(Player.origin, Player.origin-name);
                 }
 
                 for entry[i] in Queue.upcoming: Rectangle {

@@ -344,6 +344,14 @@ component DevicesSheet inherits Rectangle {
                 text: @tr("Play on");
             }
         }
+        if Sheet.can-play-here: Entry {
+            icon: Icons.smartphone;
+            text: @tr("Sillon, on this phone");
+            selected: Sheet.plays-here;
+            clicked => {
+                Sheet.play-here();
+            }
+        }
         for device in Sheet.devices: Entry {
             icon: root.icon(device.kind);
             text: device.name;
@@ -352,7 +360,7 @@ component DevicesSheet inherits Rectangle {
                 Sheet.select-device(device.id);
             }
         }
-        if Sheet.devices.length == 0 && !Sheet.devices-busy.loading && Sheet.devices-busy.problem == Problem.none: Text {
+        if Sheet.devices.length == 0 && !Sheet.can-play-here && !Sheet.devices-busy.loading && Sheet.devices-busy.problem == Problem.none: Text {
             height: 80px;
             text: @tr("No player found. Open the official app or turn on a speaker.");
             color: Theme.text-dim;

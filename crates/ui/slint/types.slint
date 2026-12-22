@@ -69,3 +69,11 @@ export struct Busy {
     loading: bool,
     problem: Problem,
 }
+
+// What the music is played from. Only `named` has a name.
+export enum Origin {
+    none,
+    named,
+    liked-tracks,
+    radio,
+}

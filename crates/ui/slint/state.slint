@@ -1,6 +1,6 @@
 // State written by the binding (src/bind) and read by the pages, one global per region, plus the
 // callbacks the pages use to speak back.
-import { Busy, Card, TrackRow, QueueRow, Problem, Subtitle } from "types.slint";
+import { Busy, Card, Origin, TrackRow, QueueRow, Problem, Subtitle } from "types.slint";
 
 export enum Tab {
     listen,
@@ -66,9 +66,9 @@ export global Player {
     in property <string> title;
     in property <string> artists;
     in property <string> art;
-    in property <string> previous-art;
     in property <string> next-art;
-    in property <string> context-title;
+    in property <Origin> origin;
+    in property <string> origin-name;
     // 0 to 1.
     in property <float> progress;
     in property <string> elapsed;
@@ -217,7 +217,6 @@ export global Queue {
     // Manual entries first, then what follows in the context.
     in property <[QueueRow]> upcoming;
     in property <int> manual-count;
-    in property <string> context-title;
     in property <bool> editable;
 
     callback jump(entry: string);
@@ -293,6 +292,9 @@ export global Sheet {
     in property <bool> creating;
     in property <Busy> devices-busy;
     in property <[DeviceRow]> devices;
+    // Sillon itself, when it can play.
+    in property <bool> can-play-here;
+    in property <bool> plays-here;
 
     callback close();
     callback act(Action);
@@ -303,6 +305,7 @@ export global Sheet {
     // Minutes; 0 stops at the end of the track, -1 turns the timer off.
     callback set-sleep-timer(int);
     callback select-device(id: string);
+    callback play-here();
 }
 
 export enum NoticeKind {
@@ -312,6 +315,7 @@ export enum NoticeKind {
     track-unavailable,
     added-to-queue,
     playlist-updated,
+    cache-cleared,
     action-failed,
 }
 

@@ -216,6 +216,7 @@ fn sheet(window: &AppWindow, to: &Dispatch) {
         let timer = u64::try_from(minutes).ok().map(|minutes| Duration::from_secs(60 * minutes));
         Some(Intent::SetSleepTimer(timer))
     }));
+    sheet.on_play_here(send(to, Intent::PlayHere));
     sheet.on_select_device(map(to, |id: SharedString| {
         Some(Intent::SelectDevice(DeviceId::new(id.as_str())))
     }));

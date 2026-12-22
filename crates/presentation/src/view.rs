@@ -201,7 +201,9 @@ pub enum LibrarySort {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum LibraryItem {
     /// Always first when shown.
-    LikedTracks { count: u32 },
+    LikedTracks {
+        count: u32,
+    },
     Card(Card),
 }
 
@@ -272,6 +274,17 @@ pub struct ArtistView {
 
 // --- Playback ------------------------------------------------------------------------------
 
+/// What the music is played from: "Playing from …".
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub enum Origin {
+    #[default]
+    None,
+    /// An album, a playlist or an artist.
+    Named(Arc<str>),
+    LikedTracks,
+    Radio,
+}
+
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct PlayerView {
     /// `false` hides the mini player.
@@ -281,11 +294,9 @@ pub struct PlayerView {
     pub title: Arc<str>,
     pub artists: Arc<str>,
     pub artwork: Option<Arc<str>>,
-    /// Neighbors, preloaded for the swipe between tracks.
-    pub previous_artwork: Option<Arc<str>>,
+    /// Loaded in advance, so that the next track shows at once.
     pub next_artwork: Option<Arc<str>>,
-    /// Name of the album, playlist or artist being played. Empty when there is none.
-    pub context_title: Arc<str>,
+    pub origin: Origin,
     pub position: Duration,
     pub duration: Duration,
     pub liked: bool,
@@ -304,7 +315,7 @@ pub struct QueueView {
     pub current: Option<TrackRow>,
     pub manual: Vec<(EntryId, TrackRow)>,
     pub following: Vec<(EntryId, TrackRow)>,
-    pub context_title: Arc<str>,
+    pub origin: Origin,
     pub editable: bool,
 }
 
@@ -329,6 +340,8 @@ pub struct DeviceRow {
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct DevicesView {
     pub busy: BusyState,
+    /// Whether Sillon itself is the player. `None` when it cannot be.
+    pub here: Option<bool>,
     pub devices: Vec<DeviceRow>,
 }
 
@@ -343,12 +356,25 @@ pub struct MenuEntry {
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum SheetView {
-    Actions { item: Card, entries: Vec<MenuEntry> },
+    Actions {
+        item: Card,
+        entries: Vec<MenuEntry>,
+    },
     /// "Add to playlist"
-    PlaylistPicker { playlists: Vec<Card> },
-    PlaylistEditor { name: Arc<str>, description: Arc<str>, creating: bool },
-    ConfirmDelete { name: Arc<str> },
-    SleepTimer { active_minutes: Option<u32> },
+    PlaylistPicker {
+        playlists: Vec<Card>,
+    },
+    PlaylistEditor {
+        name: Arc<str>,
+        description: Arc<str>,
+        creating: bool,
+    },
+    ConfirmDelete {
+        name: Arc<str>,
+    },
+    SleepTimer {
+        active_minutes: Option<u32>,
+    },
     /// The rows come from [`DevicesView`].
     Devices,
 }

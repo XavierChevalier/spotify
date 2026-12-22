@@ -1,0 +1,130 @@
+use std::sync::atomic::Ordering;
+
+use sillon_application::{Notice, playback::PlaybackMode, ports::PortError, testing::sample};
+use sillon_domain::EqPreset;
+use sillon_presentation::{Intent, OnboardingStep, Route, SettingChange, Tab};
+
+use crate::harness::{App, CLIENT_ID, Outside, publish_album};
+
+#[test]
+fn a_client_id_is_checked_before_opening_the_browser() {
+    let mut app = App::new();
+    assert!(!app.screen().shell.signed_in);
+    app.send(Intent::ClientIdChanged("not an id".into()));
+    app.send(Intent::SignIn);
+    assert!(!app.screen().onboarding.client_id_valid);
+    assert!(app.outside.browser.opened().is_empty());
+
+    app.send(Intent::ClientIdChanged(format!("  {CLIENT_ID}\n")));
+    let onboarding = app.screen().onboarding;
+    assert!(onboarding.client_id_valid);
+    assert_eq!(&*onboarding.client_id, CLIENT_ID);
+}
+
+#[test]
+fn signing_in_goes_through_the_browser_then_asks_where_to_play() {
+    let mut app = App::new();
+    app.send(Intent::ClientIdChanged(CLIENT_ID.into()));
+    app.send(Intent::SignIn);
+    assert_eq!(app.screen().onboarding.step, OnboardingStep::Authorizing);
+    app.approve();
+    assert_eq!(app.screen().onboarding.step, OnboardingStep::Playback);
+    assert!(!app.screen().shell.signed_in);
+
+    app.send(Intent::Change(SettingChange::Mode(PlaybackMode::Remote)));
+    assert!(app.screen().shell.signed_in);
+}
+
+#[test]
+fn a_failed_sign_in_explains_itself_on_the_same_page() {
+    let mut app = App::new();
+    app.outside.redirects.fail_with(Some(PortError::Offline));
+    app.send(Intent::ClientIdChanged(CLIENT_ID.into()));
+    app.send(Intent::SignIn);
+    let screen = app.screen();
+    assert_eq!(screen.onboarding.step, OnboardingStep::ClientId);
+    assert_eq!(screen.onboarding.error, Some(PortError::Offline));
+    assert_eq!(screen.notice, None, "said once");
+
+    app.send(Intent::ClientIdChanged("0".into()));
+    assert_eq!(app.screen().onboarding.error, None);
+}
+
+#[test]
+fn the_session_and_the_library_are_there_at_the_next_start() {
+    let outside = Outside::default();
+    outside.account.set_liked(sample::tracks("a b"));
+    let app = App::signed_in(outside).restart();
+    let screen = app.screen();
+    assert!(screen.shell.signed_in);
+    assert_eq!(screen.library.items.len(), 1);
+}
+
+#[test]
+fn in_app_playback_survives_a_restart_without_asking_again() {
+    let app = App::in_app(Outside::default());
+    assert!(app.screen().shell.signed_in);
+    let pages = app.outside.browser.opened().len();
+    let mut app = app.restart();
+    assert_eq!(app.outside.browser.opened().len(), pages);
+    publish_album(&app.outside, "x", "a");
+    app.send(Intent::Open(Route::Album("x".into())));
+    app.send(Intent::PlayRow(0));
+    assert_eq!(app.engine.track(), "a");
+}
+
+#[test]
+fn signing_out_leaves_nothing_on_screen() {
+    let outside = Outside::default();
+    outside.account.set_liked(sample::tracks("a"));
+    publish_album(&outside, "x", "a b");
+    let mut app = App::signed_in(outside);
+    app.send(Intent::Open(Route::Album("x".into())));
+    app.send(Intent::PlayRow(0));
+    app.send(Intent::SelectTab(Tab::Library));
+    assert!(app.screen().player.visible);
+
+    app.send(Intent::SignOut);
+    let screen = app.screen();
+    assert!(!screen.shell.signed_in);
+    assert_eq!((screen.shell.tab, screen.shell.depth), (Tab::Listen, 0));
+    assert!(!screen.player.visible);
+    assert!(screen.library.items.is_empty() && screen.home.sections.is_empty());
+    assert_eq!(&*screen.home.user_name, "");
+}
+
+#[test]
+fn settings_apply_at_once_and_are_kept() {
+    let mut app = App::signed_in(Outside::default());
+    app.send(Intent::Change(SettingChange::Mono(true)));
+    app.send(Intent::Change(SettingChange::EqualizerPreset(EqPreset::Bass)));
+    app.send(Intent::Change(SettingChange::CacheLimitMb(64)));
+    assert!(app.engine.settings().unwrap().mono);
+
+    let app = app.restart();
+    let settings = app.screen().settings.unwrap();
+    assert!(settings.mono);
+    assert_eq!((settings.preset, settings.cache_limit_mb), (Some(EqPreset::Bass), 64));
+    assert!(app.engine.settings().unwrap().mono, "applied before any music plays");
+    assert_eq!(app.outside.host.cache_limit.load(Ordering::SeqCst), 64);
+}
+
+#[test]
+fn moving_one_band_leaves_the_preset() {
+    let mut app = App::signed_in(Outside::default());
+    app.send(Intent::Change(SettingChange::EqualizerPreset(EqPreset::Bass)));
+    app.send(Intent::Change(SettingChange::EqualizerBand { band: 6, gain_db: -7.0 }));
+    let settings = app.screen().settings.unwrap();
+    assert_eq!(settings.preset, None);
+    assert!((settings.equalizer.gains_db()[6] + 7.0).abs() < f32::EPSILON);
+}
+
+#[test]
+fn clearing_the_cache_says_so() {
+    let mut app = App::signed_in(Outside::default());
+    app.send(Intent::Change(SettingChange::ClearCache));
+    assert_eq!(app.outside.host.cleared.load(Ordering::SeqCst), 1);
+    assert_eq!(app.screen().notice.unwrap().notice, Notice::CacheCleared);
+    app.send(Intent::DismissNotice);
+    assert_eq!(app.screen().notice, None);
+}

@@ -1,5 +1,6 @@
 [package]
 name = "sillon-audio"
+description = "In-app audio engine: decoding, effects, gapless joins, crossfades and output."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -9,6 +10,8 @@ publish.workspace = true
 [features]
 # Real audio output. Off by default: tests and CI run without a sound card.
 device = ["dep:cpal"]
+# An output device made of memory, for the tests of this crate and of those above it.
+testing = []
 
 [dependencies]
 sillon-domain = { workspace = true }
@@ -25,6 +28,10 @@ parking_lot = { workspace = true }
 criterion = { workspace = true }
 proptest = { workspace = true }
 sillon-application = { workspace = true, features = ["testing"] }
+
+[[bench]]
+name = "engine"
+harness = false
 
 [lints]
 workspace = true

@@ -2,8 +2,10 @@ import { Motion, Theme } from "../tokens.slint";
 import { Icons } from "../icons.slint";
 import { Items, Player, PlayState, Repeat, Shell } from "../state.slint";
 import { Cover, Covers } from "../components/media.slint";
+import { Origin } from "../types.slint";
 import { Icon, IconButton, Pressable } from "../components/controls.slint";
 import { SeekBar } from "../components/groove.slint";
+import { Words } from "../components/words.slint";
 
 component PlayButton inherits Rectangle {
     width: 76px;
@@ -79,14 +81,14 @@ export component PlayerPage inherits Rectangle {
             VerticalLayout {
                 horizontal-stretch: 1;
                 alignment: center;
-                if Player.context-title != "": Text {
+                if Player.origin != Origin.none: Text {
                     text: @tr("Playing from");
                     color: Theme.text-dim;
                     font-size: 12px;
                     horizontal-alignment: center;
                 }
                 Text {
-                    text: Player.context-title;
+                    text: Words.origin(Player.origin, Player.origin-name);
                     color: Theme.text;
                     font-size: Theme.caption;
                     font-weight: Theme.bold;
@@ -127,7 +129,8 @@ export component PlayerPage inherits Rectangle {
                     width: root.art-size;
                     height: root.art-size;
                     radius: Theme.radius-sheet;
-                    url: step == 0 ? Player.art : step < 0 ? Player.previous-art : Player.next-art;
+                    // What was before is not known: its place stays blank until it plays.
+                    url: step == 0 ? Player.art : step < 0 ? "" : Player.next-art;
                     transform-scale-x: step == 0 && Player.state == PlayState.paused ? 0.94 : 1;
                     transform-scale-y: self.transform-scale-x;
                     animate transform-scale-x {

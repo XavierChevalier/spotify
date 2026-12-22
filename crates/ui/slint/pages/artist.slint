@@ -52,9 +52,14 @@ export component ArtistPage inherits Rectangle {
             radius: 0px;
             placeholder: Icons.user-round;
         }
-        Rectangle {
-            background: @linear-gradient(180deg, #0F0D1266 0%, transparent 30%, Theme.ink 97%);
-        }
+    }
+
+    // Outside the clip and past its edge: a picture that ends inside a pixel would show through as
+    // a thin line.
+    Rectangle {
+        y: 0;
+        height: max(0px, root.hero - root.scrolled) + 2px;
+        background: @linear-gradient(180deg, #0F0D1266 0%, transparent 30%, Theme.ink 97%);
     }
 
     flick := Flickable {

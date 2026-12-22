@@ -106,6 +106,8 @@ pub enum Notice {
     PlaylistUpdated {
         name: Arc<str>,
     },
+    /// The user asked to free the space taken by the caches.
+    CacheCleared,
     /// An action could not be completed and was undone.
     ActionFailed(PortError),
 }

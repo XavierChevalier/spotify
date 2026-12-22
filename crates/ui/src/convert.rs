@@ -201,6 +201,16 @@ pub fn item_action(value: ui::Action) -> view::ItemAction {
     }
 }
 
+/// What the music is played from, and its name when it has one of its own.
+pub fn origin(value: &view::Origin) -> (ui::Origin, SharedString) {
+    match value {
+        view::Origin::None => (ui::Origin::None, "".into()),
+        view::Origin::Named(name) => (ui::Origin::Named, text(name)),
+        view::Origin::LikedTracks => (ui::Origin::LikedTracks, "".into()),
+        view::Origin::Radio => (ui::Origin::Radio, "".into()),
+    }
+}
+
 /// Kind, name, count and problem of a notice.
 pub fn notice(value: &Notice) -> (ui::NoticeKind, SharedString, i32, ui::Problem) {
     use ui::NoticeKind as Kind;
@@ -211,6 +221,7 @@ pub fn notice(value: &Notice) -> (ui::NoticeKind, SharedString, i32, ui::Problem
         Notice::TrackUnavailable { title } => (Kind::TrackUnavailable, text(title), 0, none),
         Notice::AddedToQueue { count } => (Kind::AddedToQueue, "".into(), int(*count), none),
         Notice::PlaylistUpdated { name } => (Kind::PlaylistUpdated, text(name), 0, none),
+        Notice::CacheCleared => (Kind::CacheCleared, "".into(), 0, none),
         Notice::ActionFailed(error) => (Kind::ActionFailed, "".into(), 0, problem(error)),
     }
 }

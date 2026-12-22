@@ -69,7 +69,7 @@ impl Page {
         Some(Self::Collection(CollectionPage {
             source,
             busy: BusyState::Loading,
-            tracks: Vec::new(),
+            tracks: None,
             shown: Vec::new(),
             hidden: false,
             filter: Arc::default(),
@@ -103,7 +103,7 @@ impl Page {
         let (tracks, start, hidden) = match self {
             Self::Collection(page) => {
                 let start = row.map(|row| page.shown.get(row).copied());
-                (&page.tracks[..], start, page.hidden)
+                (page.tracks(), start, page.hidden)
             }
             Self::Artist(page) => {
                 let popular = page.page.as_ref().map_or(&[][..], |page| &page.popular);
@@ -132,7 +132,7 @@ impl Page {
             tracks.iter().find(|track| track.uri() == *uri).cloned().map(MediaItem::from)
         };
         match self {
-            Self::Collection(page) => find_track(&page.tracks),
+            Self::Collection(page) => find_track(page.tracks()),
             Self::Artist(ArtistState { page: Some(page), .. }) => find_track(&page.popular)
                 .or_else(|| {
                     page.albums.iter().find(|album| album.uri() == *uri).cloned().map(Into::into)
@@ -176,7 +176,8 @@ impl Source {
 pub struct CollectionPage {
     source: Source,
     busy: BusyState,
-    tracks: Vec<Track>,
+    /// `None` as long as they are not known, which differs from an empty page.
+    tracks: Option<Vec<Track>>,
     /// Indices in `tracks` of the rows that match the filter.
     shown: Vec<usize>,
     /// The service does not tell the tracks.
@@ -203,6 +204,19 @@ impl CollectionPage {
         }
     }
 
+    /// Shows an edit made here. One that does not know the tracks says nothing about those of the
+    /// page, nor whether the service hides them.
+    pub fn show_edited(&mut self, detail: PlaylistDetail) {
+        if detail.tracks.is_some() {
+            self.show_playlist(detail);
+        } else if self.tracks.is_none()
+            && let Source::Playlist(id, playlist) = &mut self.source
+            && *id == detail.playlist.id
+        {
+            *playlist = Some(detail.playlist);
+        }
+    }
+
     pub fn show_liked(&mut self, tracks: Vec<Track>) {
         if matches!(self.source, Source::LikedTracks) {
             self.set_tracks(Some(tracks));
@@ -211,7 +225,7 @@ impl CollectionPage {
 
     fn set_tracks(&mut self, tracks: Option<Vec<Track>>) {
         self.hidden = tracks.is_none();
-        self.tracks = tracks.unwrap_or_default();
+        self.tracks = tracks;
         self.busy = BusyState::Ready;
         self.sift();
     }
@@ -227,7 +241,7 @@ impl CollectionPage {
             filter.is_blank()
                 || filter.accepts(&[&track.title, &track.album.title, &track.artist_line()])
         };
-        let shown = self.tracks.iter().enumerate().filter(|(_, track)| matches(track));
+        let shown = self.tracks().iter().enumerate().filter(|(_, track)| matches(track));
         self.shown = shown.map(|(index, _)| index).collect();
     }
 
@@ -235,15 +249,18 @@ impl CollectionPage {
         matches!(self.source, Source::LikedTracks)
     }
 
+    fn tracks(&self) -> &[Track] {
+        self.tracks.as_deref().unwrap_or_default()
+    }
+
     pub fn shown(&self) -> impl Iterator<Item = &Track> {
-        self.shown.iter().map(|&index| &self.tracks[index])
+        self.shown.iter().map(|&index| &self.tracks()[index])
     }
 
     /// The playlist as the user sees it, to edit it. `None` on other pages.
     pub fn playlist(&self) -> Option<PlaylistDetail> {
         let Source::Playlist(_, Some(playlist)) = &self.source else { return None };
-        let tracks = (!self.hidden).then(|| self.tracks.clone());
-        Some(PlaylistDetail { playlist: playlist.clone(), tracks })
+        Some(PlaylistDetail { playlist: playlist.clone(), tracks: self.tracks.clone() })
     }
 
     /// Positions in the playlist of two rows of the page.
@@ -258,8 +275,9 @@ impl CollectionPage {
         editable: bool,
         playing: bool,
     ) -> CollectionView {
-        let total: Duration = self.tracks.iter().map(|track| track.duration).sum();
-        let count = self.tracks.len() as u32;
+        let tracks = self.tracks();
+        let total: Duration = tracks.iter().map(|track| track.duration).sum();
+        let count = tracks.len() as u32;
         let mut header = match &self.source {
             Source::Album(_, Some(album)) => CollectionHeader {
                 kind: CollectionKind::Album,
@@ -300,7 +318,7 @@ impl CollectionPage {
             header.track_count = count;
         }
         CollectionView {
-            busy: if rows.is_empty() && self.tracks.is_empty() {
+            busy: if rows.is_empty() && tracks.is_empty() {
                 self.busy.clone()
             } else {
                 BusyState::Ready
@@ -411,6 +429,27 @@ mod tests {
         let detail = PlaylistDetail { playlist: sample::playlist("p"), tracks: None };
         collection(&mut hidden).show_playlist(detail);
         assert_eq!(hidden.selection(None).unwrap().context, PlayContext::Playlist("p".into()));
+    }
+
+    #[test]
+    fn an_edit_without_tracks_does_not_pass_for_the_content_of_the_page() {
+        let edited = |name: &str| PlaylistDetail {
+            playlist: Playlist { name: name.into(), ..sample::playlist("p") },
+            tracks: None,
+        };
+        let known = Some(sample::playlist("p").into());
+        let mut page = Page::new(&Route::Playlist("p".into()), known).unwrap();
+        let page = collection(&mut page);
+        page.show_edited(edited("Rain"));
+        assert_eq!(page.playlist(), Some(edited("Rain")), "its tracks are still not known");
+        let view = page.view(Vec::new(), false, true, false);
+        assert_eq!((view.busy, view.hidden_content), (BusyState::Loading, false));
+
+        let loaded =
+            PlaylistDetail { playlist: sample::playlist("p"), tracks: Some(sample::tracks("a")) };
+        page.show_playlist(loaded.clone());
+        page.show_edited(edited("Rain"));
+        assert_eq!(page.playlist(), Some(loaded), "the edit was made on another version");
     }
 
     #[test]

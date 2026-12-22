@@ -3,7 +3,7 @@ use std::{
     sync::Arc,
 };
 
-use sillon_domain::{MediaUri, Playlist, PlaylistId, Track, TrackId};
+use sillon_domain::{MediaUri, PlaylistId, Track, TrackId};
 
 use super::{
     Library, Pages, browse,
@@ -133,13 +133,9 @@ impl Playlists {
         }));
     }
 
-    /// Adds tracks at the end of a playlist that need not be open. Tells when it is done.
-    pub fn append(self: &Arc<Self>, playlist: &Playlist, tracks: Vec<Track>) {
-        let detail = PlaylistDetail { playlist: playlist.clone(), tracks: None };
-        self.start(&detail, PlaylistEdit::Append(tracks), None);
-    }
-
-    /// Edits the playlist on screen. `shown` is what the user sees; `sink` gets what to show next.
+    /// Edits a playlist. `shown` is what the user sees of it, without tracks when its page is not
+    /// open; `sink` gets what to show next. Adding tracks tells when it is done: the user may be
+    /// anywhere.
     pub fn edit(self: &Arc<Self>, shown: &PlaylistDetail, edit: PlaylistEdit, sink: PlaylistSink) {
         self.start(shown, edit, Some(sink));
     }
@@ -242,7 +238,12 @@ impl Playlists {
             if detail.tracks.is_some() {
                 pages.rewrite(ticket, &browse::playlist_key(&detail.playlist.id), &detail);
             }
-            library.playlist_changed(detail.playlist.clone());
+            let mut playlist = detail.playlist.clone();
+            // The edited page may be older than the listing, and must still look so.
+            if let Some(listed) = library.listed_playlist(&playlist.id) {
+                playlist.snapshot = listed.snapshot;
+            }
+            library.playlist_changed(playlist);
             if let Some(sink) = sink {
                 sink(detail);
             }

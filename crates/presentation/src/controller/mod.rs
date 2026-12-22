@@ -381,7 +381,7 @@ impl Controller {
             Answer::Page(visit, result) => self.page_loaded(visit, result),
             Answer::PlaylistEdited(detail) => {
                 if let Some(Page::Collection(page)) = &mut self.page {
-                    page.show_playlist(detail);
+                    page.show_edited(detail);
                     self.touch(&[Region::Page]);
                 }
             }

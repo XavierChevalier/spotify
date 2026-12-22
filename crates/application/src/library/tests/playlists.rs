@@ -48,6 +48,12 @@ fn track_ids(detail: &PlaylistDetail) -> Vec<&str> {
     ids(detail.tracks.as_deref().unwrap())
 }
 
+/// Adds tracks to a playlist whose page is not open.
+fn append(playlists: &Arc<Playlists>, playlist: &Playlist, tracks: &str) {
+    let unopened = PlaylistDetail { playlist: playlist.clone(), tracks: None };
+    playlists.edit(&unopened, PlaylistEdit::Append(sample::tracks(tracks)), Arc::new(|_| {}));
+}
+
 fn rename(name: &str) -> PlaylistEdit {
     PlaylistEdit::Rename { name: name.into(), description: "Mine".into() }
 }
@@ -157,7 +163,7 @@ fn an_edit_that_changes_nothing_is_not_sent() {
 #[test]
 fn appending_from_anywhere_tells_when_it_is_done() {
     let (world, playlists, shown) = world_with("a");
-    playlists.append(&shown.playlist, sample::tracks("b c"));
+    append(&playlists, &shown.playlist, "b c");
     assert_eq!(world.notices(), []);
     assert_eq!(world.library.playlists().unwrap()[1].total_tracks, 3);
     world.jobs.run_all();
@@ -172,7 +178,7 @@ fn appending_from_anywhere_updates_the_page_seen_before() {
     let (world, playlists, shown) = world_with("a b");
     playlists.edit(&shown, PlaylistEdit::Remove(vec!["a".into()]), Arc::new(|_| {}));
     world.jobs.run_all();
-    playlists.append(&shown.playlist, sample::tracks("c"));
+    append(&playlists, &shown.playlist, "c");
     assert_eq!(track_ids(&world.kept(&shown.playlist).unwrap()), ["b", "c"]);
 }
 
@@ -184,10 +190,29 @@ fn appending_to_a_playlist_changed_elsewhere_does_not_revive_the_old_page() {
     world.remote.set_playlist_tracks(&"mix".into(), sample::tracks("x y z"));
     world.sync().unwrap();
     let listed = world.library.playlists().unwrap().remove(1);
-    playlists.append(&listed, sample::tracks("c"));
+    append(&playlists, &listed, "c");
     let kept = world.kept(&listed).unwrap();
     assert_ne!(kept.playlist.snapshot, listed.snapshot, "the page must still look outdated");
     assert_eq!(world.library.playlists().unwrap()[1].total_tracks, 4);
+}
+
+#[test]
+fn editing_an_outdated_page_does_not_make_it_look_current() {
+    for refused in [false, true] {
+        let (world, playlists, shown) = world_with("a b");
+        world.remote.set_playlist_tracks(&"mix".into(), sample::tracks("a b elsewhere"));
+        world.sync().unwrap();
+        let current = world.library.playlists().unwrap().remove(1).snapshot;
+        if refused {
+            world.remote.script.fail(LibraryCall::AppendTracks, PortError::Forbidden);
+        }
+        let screen = Received::default();
+        playlists.edit(&shown, PlaylistEdit::Append(sample::tracks("c")), screen.sink());
+        assert_eq!(track_ids(&screen.only()), ["a", "b", "c"]);
+        world.jobs.run_all();
+        assert_eq!(world.library.playlists().unwrap()[1].snapshot, current);
+        assert_ne!(world.kept(&shown.playlist).unwrap().playlist.snapshot, current);
+    }
 }
 
 #[test]

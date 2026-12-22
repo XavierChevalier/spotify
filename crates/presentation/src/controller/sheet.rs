@@ -2,7 +2,10 @@
 
 use std::sync::Arc;
 
-use sillon_application::library::{MediaItem, PlaylistEdit};
+use sillon_application::{
+    library::{MediaItem, PlaylistEdit},
+    ports::PlaylistDetail,
+};
 use sillon_domain::{MediaUri, Playlist, Track};
 
 use super::{Controller, playback::Purpose};
@@ -81,7 +84,7 @@ impl Controller {
     }
 
     /// The playlist on screen, when the user may change its tracks.
-    fn editable_page(&self) -> Option<sillon_application::ports::PlaylistDetail> {
+    fn editable_page(&self) -> Option<PlaylistDetail> {
         let Some(Page::Collection(page)) = &self.page else { return None };
         page.playlist().filter(|detail| self.is_editable(&detail.playlist.clone().into()))
     }
@@ -147,7 +150,7 @@ impl Controller {
             (Sheet::Actions { item }, action) => self.act_on(item, action),
             (Sheet::PickPlaylist { tracks }, ItemAction::AddTo(uri)) => {
                 if let Some(MediaItem::Playlist(playlist)) = self.library.find(&uri) {
-                    self.cases.playlists.append(&playlist, tracks);
+                    self.edit_playlist(playlist, PlaylistEdit::Append(tracks));
                 }
             }
             (Sheet::PickPlaylist { tracks }, ItemAction::NewPlaylistWithTrack) => {
@@ -230,14 +233,11 @@ impl Controller {
         if name.trim().is_empty() {
             return;
         }
-        let shown = self.editable_page().filter(|detail| detail.playlist.id == playlist.id);
-        let shown =
-            shown.unwrap_or(sillon_application::ports::PlaylistDetail { playlist, tracks: None });
         let edit = PlaylistEdit::Rename {
             name: name.trim().to_owned(),
             description: description.trim().to_owned(),
         };
-        self.edit(&shown, edit);
+        self.edit_playlist(playlist, edit);
     }
 
     pub(super) fn move_playlist_track(&self, from: usize, to: usize) {
@@ -253,13 +253,19 @@ impl Controller {
         self.navigate(|navigation| navigation.forget(&route));
     }
 
+    /// Edits a playlist whose page may be open: the user must then see the change there.
+    fn edit_playlist(&self, playlist: Playlist, edit: PlaylistEdit) {
+        let open = self.editable_page().filter(|detail| detail.playlist.id == playlist.id);
+        self.edit(&open.unwrap_or(PlaylistDetail { playlist, tracks: None }), edit);
+    }
+
     fn edit_page(&self, edit: PlaylistEdit) {
         if let Some(shown) = self.editable_page() {
             self.edit(&shown, edit);
         }
     }
 
-    fn edit(&self, shown: &sillon_application::ports::PlaylistDetail, edit: PlaylistEdit) {
+    fn edit(&self, shown: &PlaylistDetail, edit: PlaylistEdit) {
         let post = self.post();
         let sink = Arc::new(move |detail| post(Answer::PlaylistEdited(detail).into()));
         self.cases.playlists.edit(shown, edit, sink);

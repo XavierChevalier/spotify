@@ -1,6 +1,11 @@
 use std::sync::atomic::Ordering;
 
-use sillon_application::{Notice, playback::PlaybackMode, ports::PortError, testing::sample};
+use sillon_application::{
+    Notice,
+    playback::PlaybackMode,
+    ports::{NativeSession, PortError},
+    testing::{NativeCall, sample},
+};
 use sillon_domain::{EqPreset, UserProfile};
 use sillon_presentation::{Intent, OnboardingStep, Route, SettingChange, Tab};
 
@@ -72,6 +77,63 @@ fn in_app_playback_survives_a_restart_without_asking_again() {
     app.send(Intent::Open(Route::Album("x".into())));
     app.send(Intent::PlayRow(0));
     assert_eq!(app.engine.track(), "a");
+}
+
+#[test]
+fn a_song_chosen_before_the_in_app_session_opens_waits_for_it() {
+    let outside = App::in_app(Outside::default()).outside;
+    outside.speakers.add_device(sample::device("kitchen"));
+    publish_album(&outside, "x", "a");
+    outside.native.disconnect();
+    outside.native.script.fail(NativeCall::Connect, PortError::Offline);
+    let mut app = App::start(outside);
+    assert!(!app.outside.native.is_connected());
+    app.send(Intent::Open(Route::Album("x".into())));
+    app.send(Intent::PlayRow(0));
+    assert_eq!(app.engine.track(), "a");
+    assert!(!app.outside.speakers.track().1, "the music was not sent elsewhere meanwhile");
+}
+
+#[test]
+fn in_app_playback_authorized_behind_the_browser_starts_on_the_way_back() {
+    let mut app = App::start(Outside::default());
+    app.sign_in();
+    app.send(Intent::EnableInAppPlayback);
+    app.send(Intent::Paused);
+    app.approve();
+    assert!(!app.outside.native.is_connected());
+    app.send(Intent::Resumed);
+    assert!(app.outside.native.is_connected());
+}
+
+#[test]
+fn signing_out_stops_the_device_and_reports_nothing() {
+    let outside = Outside::default();
+    publish_album(&outside, "x", "a b");
+    let mut app = App::signed_in(outside);
+    app.send(Intent::Open(Route::Album("x".into())));
+    app.send(Intent::PlayRow(0));
+    assert!(app.outside.speakers.track().1);
+
+    app.send(Intent::SignOut);
+    assert!(!app.outside.speakers.track().1);
+    let screen = app.screen();
+    assert!(!screen.shell.signed_in);
+    assert_eq!((screen.onboarding.error, screen.notice), (None, None));
+}
+
+#[test]
+fn signing_out_works_without_network() {
+    let outside = Outside::default();
+    publish_album(&outside, "x", "a b");
+    let mut app = App::signed_in(outside);
+    app.send(Intent::Open(Route::Album("x".into())));
+    app.send(Intent::PlayRow(0));
+    app.outside.speakers.set_outage(Some(PortError::Offline));
+    app.send(Intent::SignOut);
+    let screen = app.screen();
+    assert!(!screen.shell.signed_in);
+    assert_eq!(screen.onboarding.error, None);
 }
 
 #[test]

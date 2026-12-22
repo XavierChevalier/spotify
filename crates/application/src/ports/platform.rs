@@ -41,6 +41,20 @@ pub trait PlayerAppLauncher: Send + Sync {
     fn launch(&self) -> PortResult<()>;
 }
 
+/// What the music asks of the system.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum SessionActivity {
+    /// Heard right now.
+    Playing,
+    /// Wanted, and on its way: the phone has to stay awake to receive it.
+    Loading,
+    /// Silent for as long as another app needs the output, then back by itself. The system only
+    /// allows that to an app that stayed in the foreground.
+    Interrupted,
+    #[default]
+    Paused,
+}
+
 /// What the system shows on the lock screen, in the notification and on Bluetooth devices.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct MediaSessionState {
@@ -50,7 +64,7 @@ pub struct MediaSessionState {
     pub artwork_url: Option<Arc<str>>,
     pub duration: Duration,
     pub position: Duration,
-    pub playing: bool,
+    pub activity: SessionActivity,
     pub liked: bool,
     pub shuffle: bool,
     pub repeat: RepeatMode,

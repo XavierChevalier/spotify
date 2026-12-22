@@ -22,7 +22,7 @@ pub use catalog::{
 pub use library::{Cursor, History, Page, PlaylistEditor, RemoteLibrary, TimeRange};
 pub use platform::{
     ArtworkFiles, ArtworkSource, BrowserLauncher, Clock, Entropy, Job, JobRunner, MediaCommand,
-    MediaSession, MediaSessionState, PlayerAppLauncher,
+    MediaSession, MediaSessionState, PlayerAppLauncher, SessionActivity,
 };
 pub use player::{
     AudioEngine, AudioQuality, AudioSettings, EngineEvent, EngineEventSink, PlayRequest,

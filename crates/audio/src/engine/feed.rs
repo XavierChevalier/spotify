@@ -230,6 +230,10 @@ impl Source for Feed {
         self.complete && self.queued_frames == 0
     }
 
+    fn is_cut_short(&self) -> bool {
+        self.failure().is_some()
+    }
+
     fn remaining(&self) -> Option<u64> {
         if self.complete {
             // The length told by the file may be an estimate; this is not.

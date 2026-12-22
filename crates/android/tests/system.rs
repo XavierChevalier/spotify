@@ -14,7 +14,7 @@ use sillon::system::{Platform, System, SystemMediaSession};
 use sillon_application::account::SECRET_NAMES;
 use sillon_application::ports::{
     ArtworkFiles, BrowserLauncher, MediaSession, MediaSessionState, PlayerAppLauncher, PortError,
-    Secret, SecretStore,
+    Secret, SecretStore, SessionActivity,
 };
 
 /// One JVM per process: the JNI allows no more.
@@ -141,14 +141,14 @@ fn the_media_session_receives_the_track_with_its_artwork_when_it_is_on_the_devic
         artwork_url: Some("https://covers.test/a".into()),
         duration: Duration::from_millis(185_250),
         position: Duration::from_secs(61),
-        playing: true,
+        activity: SessionActivity::Playing,
         ..Default::default()
     };
 
     session.publish(Some(&state));
     session.publish(Some(&MediaSessionState {
         artwork_url: Some("https://covers.test/missing".into()),
-        playing: false,
+        activity: SessionActivity::Paused,
         liked: true,
         ..state
     }));
@@ -156,10 +156,36 @@ fn the_media_session_receives_the_track_with_its_artwork_when_it_is_on_the_devic
 
     assert_eq!(
         fixture.journal(),
-        "Marée|Ondine|Salins|/covers/a.jpg|185250|61000|true|false\n\
-         Marée|Ondine|Salins|null|185250|61000|false|true\n\
+        "Marée|Ondine|Salins|/covers/a.jpg|185250|61000|0|false\n\
+         Marée|Ondine|Salins|null|185250|61000|3|true\n\
          end\n"
     );
+}
+
+#[test]
+fn both_sides_agree_on_the_rank_of_each_activity() {
+    let kotlin =
+        include_str!("../../../android/app/src/main/java/app/sillon/player/PlaybackService.kt");
+    let body = kotlin.split_once("enum class SessionActivity {").unwrap().1;
+    let body = body.split_once(';').unwrap().0;
+    let names: Vec<_> = body
+        .lines()
+        .map(|line| line.trim().trim_end_matches(','))
+        .filter(|line| !line.is_empty() && line.chars().all(char::is_uppercase))
+        .collect();
+    let fixture = Fixture::new();
+    let session = SystemMediaSession::new(fixture.system.clone(), Arc::new(Artwork));
+    for (activity, name) in [
+        (SessionActivity::Playing, "PLAYING"),
+        (SessionActivity::Loading, "LOADING"),
+        (SessionActivity::Interrupted, "INTERRUPTED"),
+        (SessionActivity::Paused, "PAUSED"),
+    ] {
+        session.publish(Some(&MediaSessionState { activity, ..Default::default() }));
+        let journal = fixture.journal();
+        let sent = journal.lines().last().unwrap().split('|').nth(6).unwrap().to_owned();
+        assert_eq!(names.get(sent.parse::<usize>().unwrap()), Some(&name));
+    }
 }
 
 #[test]

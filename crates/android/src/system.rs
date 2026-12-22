@@ -10,7 +10,7 @@ use jni::{
 };
 use sillon_application::ports::{
     ArtworkFiles, BrowserLauncher, MediaSession, MediaSessionState, PlayerAppLauncher, PortError,
-    PortResult, Secret, SecretStore,
+    PortResult, Secret, SecretStore, SessionActivity,
 };
 
 mod java {
@@ -40,7 +40,7 @@ mod java {
                 artwork_path: JString,
                 duration_ms: jlong,
                 position_ms: jlong,
-                playing: jboolean,
+                activity: jint,
                 liked: jboolean,
             ),
             fn end_playback(),
@@ -195,7 +195,7 @@ impl MediaSession for SystemMediaSession {
                         &artwork,
                         millis(state.duration),
                         millis(state.position),
-                        state.playing,
+                        rank(state.activity),
                         state.liked,
                     )
                 })
@@ -204,6 +204,16 @@ impl MediaSession for SystemMediaSession {
         if let Err(error) = result {
             log::warn!("the system media controls were not updated: {error}");
         }
+    }
+}
+
+/// Position in the enumeration of the same name in PlaybackService.kt.
+const fn rank(activity: SessionActivity) -> i32 {
+    match activity {
+        SessionActivity::Playing => 0,
+        SessionActivity::Loading => 1,
+        SessionActivity::Interrupted => 2,
+        SessionActivity::Paused => 3,
     }
 }
 

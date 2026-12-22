@@ -445,7 +445,8 @@ fn an_unplayable_next_track_is_reported_while_the_current_one_goes_on() {
     rig.take_events();
     rig.tell(prepare(2));
     rig.settle();
-    assert_eq!(rig.take_events(), [failed(2, PortError::NotFound)]);
+    let error = PortError::NotFound;
+    assert_eq!(rig.take_events(), [EngineEvent::NextFailed { entry: EntryId(2), error }]);
     rig.play_ms(920);
     assert_eq!(rig.milestones(), [finished(1)]);
 }
@@ -577,6 +578,31 @@ fn a_seek_is_heard_at_once() {
             if *position > ms(2_000) && *position < ms(2_030)),
         "{milestones:?}"
     );
+}
+
+#[test]
+fn a_track_lost_while_it_leaves_does_not_hold_the_next_one() {
+    let mut rig = Rig::new();
+    rig.streams.add("track1", || {
+        let bytes = wav(&vec![0.4; 2 * 10 * SECOND], 2, MIX_RATE);
+        let error = || io::Error::other(PortError::Offline);
+        Ok(TrackStream {
+            source: Box::new(FlakySource::new(bytes, 9 * 8 * SECOND, error)),
+            format: StreamFormat::Wav,
+            normalization_gain_db: None,
+        })
+    });
+    rig.streams.add_samples("track2", vec![0.1; 6 * SECOND]);
+    rig.send([
+        Message::Configure(AudioSettings { crossfade: ms(2_000), ..AudioSettings::default() }),
+        load(1),
+        prepare(2),
+    ]);
+    rig.settle();
+    rig.play_ms(14_500);
+    let milestones = rig.milestones();
+    assert!(milestones.contains(&started(2, FIRST)), "{milestones:?}");
+    assert_eq!(milestones.last(), Some(&finished(2)), "{milestones:?}");
 }
 
 #[test]
@@ -852,7 +878,9 @@ fn follow(audible: &mut Option<EntryId>, event: &EngineEvent) -> Result<(), Test
             prop_assert_ne!(*entry, UNPLAYABLE);
             *audible = None;
         }
-        EngineEvent::Failed { entry, .. } => prop_assert_eq!(*entry, UNPLAYABLE),
+        EngineEvent::Failed { entry, .. } | EngineEvent::NextFailed { entry, .. } => {
+            prop_assert_eq!(*entry, UNPLAYABLE);
+        }
     }
     Ok(())
 }

@@ -230,13 +230,14 @@ impl BrowserLauncher for FakeBrowser {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum NativeCall {
     ConnectWithToken,
-    ConnectWithCredentials,
+    Connect,
 }
 
 #[derive(Debug, Default)]
 struct Native {
     /// `None`: the sample user.
     user: Option<UserId>,
+    credentials: Option<String>,
     connected: bool,
     issued: u32,
     valid: HashSet<String>,
@@ -271,21 +272,34 @@ impl NativeSession for FakeNativeSession {
             native.issued += 1;
             let credentials = format!("native-{}", native.issued);
             native.valid.insert(credentials.clone());
+            native.credentials = Some(credentials.clone());
             native.connected = true;
             let user = native.user.clone().unwrap_or_else(|| sample::user().id);
             Ok(NativeLogin { user, credentials: Secret::new(credentials) })
         })
     }
 
-    fn connect_with_credentials(&self, credentials: &Secret) -> PortResult<()> {
-        self.script.play(NativeCall::ConnectWithCredentials, || {
+    fn use_credentials(&self, credentials: &Secret) {
+        let mut native = self.native.lock();
+        native.credentials = Some(credentials.expose().to_owned());
+        native.connected = false;
+    }
+
+    fn connect(&self) -> PortResult<()> {
+        self.script.play(NativeCall::Connect, || {
             let mut native = self.native.lock();
-            if !native.valid.contains(credentials.expose()) {
+            let known = native.credentials.take().filter(|it| native.valid.contains(it));
+            if known.is_none() {
                 return Err(PortError::Unauthorized);
             }
+            native.credentials = known;
             native.connected = true;
             Ok(())
         })
+    }
+
+    fn is_available(&self) -> bool {
+        self.native.lock().credentials.is_some()
     }
 
     fn is_connected(&self) -> bool {
@@ -293,7 +307,9 @@ impl NativeSession for FakeNativeSession {
     }
 
     fn disconnect(&self) {
-        self.native.lock().connected = false;
+        let mut native = self.native.lock();
+        native.credentials = None;
+        native.connected = false;
     }
 }
 

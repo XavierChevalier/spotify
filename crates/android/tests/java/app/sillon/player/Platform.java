@@ -47,9 +47,9 @@ public final class Platform {
     }
 
     public void publishPlayback(String title, String artist, String album, String artworkPath,
-            long durationMs, long positionMs, boolean playing, boolean liked) {
+            long durationMs, long positionMs, int activity, boolean liked) {
         journal.append(String.join("|", title, artist, album, String.valueOf(artworkPath),
-                "" + durationMs, "" + positionMs, "" + playing, "" + liked)).append('\n');
+                "" + durationMs, "" + positionMs, "" + activity, "" + liked)).append('\n');
     }
 
     public void endPlayback() { journal.append("end\n"); }

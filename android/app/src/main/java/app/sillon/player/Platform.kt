@@ -72,13 +72,13 @@ class Platform(private val activity: Activity) {
         artworkPath: String?,
         durationMs: Long,
         positionMs: Long,
-        playing: Boolean,
+        rank: Int,
         liked: Boolean,
     ) {
-        val state =
-            NowPlaying(title, artist, album, artworkPath, durationMs, positionMs, playing, liked)
+        val wanted = SessionActivity.entries[rank]
+        val state = NowPlaying(title, artist, album, artworkPath, durationMs, positionMs, wanted, liked)
         activity.runOnUiThread {
-            if (playing) askForNotifications()
+            if (wanted.wantsSound) askForNotifications()
             PlaybackService.publish(activity.applicationContext, state)
         }
     }

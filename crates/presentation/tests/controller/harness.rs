@@ -185,6 +185,7 @@ impl App {
             events: events.clone(),
         });
         outside.account.require_tokens(tokens.clone());
+        outside.speakers.require_tokens(tokens.clone());
         let library = Library::new(LibraryPorts {
             remote: outside.account.clone(),
             cache: outside.library.clone(),

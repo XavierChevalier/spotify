@@ -387,12 +387,24 @@ impl State {
     /// Forgets everything about what was playing.
     pub fn reset(&mut self, cx: &mut Cx<'_>) {
         let old = self.strategy_mut().hand_over(cx);
+        // Both were about the account or the wishes of whoever leaves.
+        self.choice.refused = false;
+        self.choice.on_device = false;
+        self.active = self.choice.wanted();
         let mut session = Session::default();
         session.queue.supersede(&old.queue);
         self.strategy_mut().take_over(session, cx);
         self.radio.new_wish();
         self.sleep = None;
         self.interrupted = false;
+    }
+
+    /// Nobody will play here anymore. Returns whether a device still has to be told to stop, which
+    /// is then up to the caller.
+    pub fn leave(&mut self, cx: &mut Cx<'_>) -> bool {
+        self.choice.in_app_enabled = false;
+        self.reset(cx);
+        self.remote.take_farewell()
     }
 
     pub fn tick(&mut self, cx: &mut Cx<'_>) {
@@ -411,7 +423,7 @@ impl State {
         cx.sleep = self.sleep;
         self.in_app.settle(cx);
         self.remote.settle(cx);
-        self.publisher.publish(self.snapshot(), cx);
+        self.publisher.publish(self.snapshot(), self.interrupted, cx);
         let strategy = match self.active {
             Active::InApp => &self.in_app as &dyn Strategy,
             Active::Remote => &self.remote,

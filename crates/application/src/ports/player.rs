@@ -157,6 +157,12 @@ pub enum EngineEvent {
     Finished {
         entry: EntryId,
     },
+    /// `entry`, declared with [`AudioEngine::prepare`], cannot follow the current one, which goes
+    /// on. It may be the same entry, on repeat.
+    NextFailed {
+        entry: EntryId,
+        error: super::PortError,
+    },
     /// `entry` could not be played. `error` tells whether to skip it or to change engine.
     Failed {
         entry: EntryId,

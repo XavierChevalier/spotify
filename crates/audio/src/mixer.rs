@@ -23,6 +23,11 @@ pub trait Source {
     /// The last frame was read.
     fn is_over(&self) -> bool;
 
+    /// Nothing more will come, although the end was not reached.
+    fn is_cut_short(&self) -> bool {
+        false
+    }
+
     /// Frames from here to the end, when known.
     fn remaining(&self) -> Option<u64>;
 
@@ -69,6 +74,13 @@ struct Leaving<S> {
     deck: Deck<S>,
     done: u64,
     length: u64,
+}
+
+impl<S: Source> Leaving<S> {
+    /// Nothing is left to hear of it: the other track finishes its entrance alone.
+    fn is_silent(&self) -> bool {
+        self.deck.source.is_over() || self.deck.source.is_cut_short()
+    }
 }
 
 impl<S: Source> Deck<S> {
@@ -249,7 +261,7 @@ impl<S: Source> Mixer<S> {
             let left = leaving.length - leaving.done;
             frames = frames.min(usize::try_from(left).unwrap_or(usize::MAX));
             // Both tracks wait for the one that is late, so that they stay aligned.
-            if !leaving.deck.source.is_over() {
+            if !leaving.is_silent() {
                 frames = frames.min(leaving.deck.source.available());
             }
         }
@@ -263,7 +275,7 @@ impl<S: Source> Mixer<S> {
 
         self.scratch.clear();
         self.scratch.resize(out.len(), 0.0);
-        if !leaving.deck.source.is_over() {
+        if !leaving.is_silent() {
             leaving.deck.read(self.normalize, &mut self.scratch);
         }
         let (entering, _) = out.as_chunks_mut::<CHANNELS>();

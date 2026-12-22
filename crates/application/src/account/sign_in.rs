@@ -1,5 +1,6 @@
 use std::sync::Arc;
 
+use parking_lot::Mutex;
 use sillon_domain::UserProfile;
 
 use super::{
@@ -12,7 +13,7 @@ use crate::{
     AccountState, AppEvent, Notice,
     library::{Library, Pages},
     ports::{
-        AuthorizationScope, BrowserLauncher, Entropy, JobRunner, NativeLogin, NativeSession,
+        AuthorizationScope, BrowserLauncher, Entropy, Job, JobRunner, NativeLogin, NativeSession,
         PortError, PortResult, RedirectListener, RemoteLibrary, Secret,
     },
 };
@@ -32,6 +33,14 @@ pub struct AccountPorts {
 /// Signs in and out. Results arrive as [`AppEvent::Account`], failures as a notice.
 pub struct Account {
     ports: AccountPorts,
+    door: Mutex<Door>,
+}
+
+/// Android 15 cuts the network of an app that is behind another one, and the user authorizes Sillon
+/// in the browser: what the browser brings back has to wait for their return.
+struct Door {
+    open: bool,
+    waiting: Option<Job>,
 }
 
 /// Longest that fits comfortably in RFC 7636 (43 to 128 characters).
@@ -49,7 +58,7 @@ pub(super) fn random_text(entropy: &dyn Entropy, length: usize) -> Secret {
 
 impl Account {
     pub fn new(ports: AccountPorts) -> Arc<Self> {
-        Arc::new(Self { ports })
+        Arc::new(Self { ports, door: Mutex::new(Door { open: true, waiting: None }) })
     }
 
     pub fn state(&self) -> AccountState {
@@ -118,10 +127,32 @@ impl Account {
         let account = Arc::clone(self);
         let on_redirect = move |url| {
             // Leaves the listener at once: what follows waits for the network.
-            let jobs = Arc::clone(&account.ports.jobs);
-            jobs.run(Box::new(move || account.redirected(attempt, &url)));
+            let visitor = Arc::clone(&account);
+            account.run_in_foreground(Box::new(move || visitor.redirected(attempt, &url)));
         };
         self.ports.redirects.listen(scope, Box::new(on_redirect))
+    }
+
+    /// Whether the app is in front of the user. It is at first.
+    pub fn set_foreground(&self, visible: bool) {
+        let waiting = {
+            let mut door = self.door.lock();
+            door.open = visible;
+            if visible { door.waiting.take() } else { None }
+        };
+        if let Some(job) = waiting {
+            self.ports.jobs.run(job);
+        }
+    }
+
+    fn run_in_foreground(&self, job: Job) {
+        let mut door = self.door.lock();
+        if door.open {
+            drop(door);
+            self.ports.jobs.run(job);
+        } else {
+            door.waiting = Some(job);
+        }
     }
 
     fn redirected(self: &Arc<Self>, attempt: u64, url: &Secret) {
@@ -261,25 +292,33 @@ impl Account {
         let credentials = self.ports.tokens.vault.in_app_credentials();
         let credentials = credentials.inspect_err(|e| log::warn!("no in-app credentials: {e}"));
         let Some(credentials) = credentials.ok().flatten() else { return false };
+        self.ports.native.use_credentials(&credentials);
         let account = Arc::clone(self);
-        self.ports.jobs.run(Box::new(move || account.connect_with(&credentials)));
+        self.ports.jobs.run(Box::new(move || account.open_in_app_session()));
         true
     }
 
-    fn connect_with(&self, credentials: &Secret) {
+    fn open_in_app_session(&self) {
         let AccountPorts { tokens, native, .. } = &self.ports;
-        match native.connect_with_credentials(credentials) {
+        let result = native.connect();
+        if self.state() == AccountState::SignedOut {
             // Signed out while it was connecting.
-            Ok(()) if self.state() == AccountState::SignedOut => native.disconnect(),
+            native.disconnect();
+            return;
+        }
+        match result {
             Ok(()) => tokens.announce(),
             // It will be tried again.
             Err(error) if error.is_transient() => log::info!("in-app playback waits: {error}"),
-            Err(error) => tokens.update(|_, effects| {
+            Err(error) => {
                 if error == PortError::Unauthorized {
-                    tokens.store(effects, Vault::delete_in_app_credentials);
+                    tokens.update(|_, effects| {
+                        tokens.store(effects, Vault::delete_in_app_credentials);
+                    });
+                    tokens.announce();
                 }
-                tokens.emit(effects, AppEvent::Notice(Notice::ActionFailed(error)));
-            }),
+                (tokens.events)(AppEvent::Notice(Notice::ActionFailed(error)));
+            }
         }
     }
 }

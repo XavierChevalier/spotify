@@ -30,10 +30,9 @@ pub struct LibrespotConfig {
 
 /// Every port librespot can implement, over one session kept open while an account is signed in.
 ///
-/// Credentials given to [`connect_with_credentials`](NativeSession::connect_with_credentials) are
-/// kept until the service rejects them or [`disconnect`](NativeSession::disconnect) is called.
-/// Without network that call fails, but the session opens by itself at the next request that
-/// finds one. The same goes for a session that dies.
+/// Credentials given to [`use_credentials`](NativeSession::use_credentials) are kept until the
+/// service rejects them or [`disconnect`](NativeSession::disconnect) is called. The session opens
+/// by itself at the first request that finds a network, and again after it dies.
 ///
 /// Methods block. They run on an internal runtime and must not be called from a `tokio` task.
 /// Streams stop receiving data when the adapter is dropped.
@@ -88,8 +87,16 @@ impl NativeSession for LibrespotAdapter {
         self.sessions.sign_in(token)
     }
 
-    fn connect_with_credentials(&self, credentials: &Secret) -> PortResult<()> {
-        self.sessions.resume(credentials)
+    fn use_credentials(&self, credentials: &Secret) {
+        self.sessions.use_credentials(credentials);
+    }
+
+    fn connect(&self) -> PortResult<()> {
+        self.sessions.current().map(drop)
+    }
+
+    fn is_available(&self) -> bool {
+        self.sessions.is_available()
     }
 
     fn is_connected(&self) -> bool {
@@ -202,10 +209,12 @@ mod tests {
     #[test]
     fn signing_out_closes_the_session() {
         let adapter = adapter(&FakeConnector::default());
-        adapter.connect_with_credentials(&Secret::new(CREDENTIALS)).unwrap();
+        adapter.use_credentials(&Secret::new(CREDENTIALS));
+        assert!(adapter.is_available() && !adapter.is_connected());
+        adapter.connect().unwrap();
         assert!(adapter.is_connected());
         adapter.disconnect();
-        assert!(!adapter.is_connected());
+        assert!(!adapter.is_connected() && !adapter.is_available());
     }
 
     #[test]

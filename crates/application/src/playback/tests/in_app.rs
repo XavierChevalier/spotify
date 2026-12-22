@@ -484,7 +484,8 @@ mod failures {
         rig.play("a b c", 0);
         rig.engine.need_next();
         rig.notices();
-        rig.engine.emit(EngineEvent::Failed { entry: rig.entry("b"), error: PortError::NotFound });
+        rig.engine
+            .emit(EngineEvent::NextFailed { entry: rig.entry("b"), error: PortError::NotFound });
         assert_eq!((rig.current().as_str(), rig.status()), ("a", PlaybackStatus::Playing));
         assert_eq!((rig.upcoming().as_str(), rig.engine.next()), ("c", Some("c".into())));
         assert_eq!(rig.notices(), [unavailable("b")]);
@@ -498,7 +499,7 @@ mod failures {
         for _ in 0..9 {
             let next = rig.engine.next().map(|track| rig.entry(track.as_str()));
             let Some(entry) = next else { break };
-            rig.engine.emit(EngineEvent::Failed { entry, error: PortError::NotFound });
+            rig.engine.emit(EngineEvent::NextFailed { entry, error: PortError::NotFound });
         }
         assert_eq!((rig.status(), rig.upcoming().as_str()), (PlaybackStatus::Playing, "d e f"));
         rig.engine.finish();
@@ -513,10 +514,28 @@ mod failures {
         rig.play("a b", 0);
         rig.engine.need_next();
         rig.notices();
-        rig.engine.emit(EngineEvent::Failed { entry: rig.entry("b"), error: PortError::Offline });
+        rig.engine
+            .emit(EngineEvent::NextFailed { entry: rig.entry("b"), error: PortError::Offline });
         assert_eq!((rig.status(), rig.upcoming().as_str()), (PlaybackStatus::Playing, "b"));
         assert_eq!((rig.engine.next(), rig.notices()), (None, vec![]));
         rig.engine.finish();
         assert_eq!(rig.engine.track(), "b");
+    }
+
+    #[test]
+    fn a_track_on_repeat_goes_on_when_its_next_turn_cannot_be_prepared() {
+        for error in [PortError::Offline, PortError::NotFound] {
+            let rig = Rig::in_app();
+            rig.play("a b", 0);
+            rig.player.set_repeat(RepeatMode::One);
+            rig.engine.need_next();
+            rig.notices();
+            rig.engine.emit(EngineEvent::NextFailed { entry: rig.entry("a"), error });
+            assert_eq!((rig.current().as_str(), rig.status()), ("a", PlaybackStatus::Playing));
+            assert!(rig.engine.is_playing());
+            assert_eq!(rig.notices(), []);
+            rig.engine.finish();
+            assert_eq!(rig.engine.track(), "a", "tried again when its turn comes");
+        }
     }
 }

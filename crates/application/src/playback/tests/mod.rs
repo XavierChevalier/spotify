@@ -18,7 +18,7 @@ use sillon_domain::{EntryId, PlayContext};
 use super::{Player, PlayerPorts};
 use crate::{
     AppEvent, EventSink, Notice, PlaybackSnapshot, PlaybackStatus,
-    ports::{Clock, JobRunner, PortError},
+    ports::{Clock, JobRunner, PortError, SessionActivity},
     testing::{
         FakeClock, FakeEngine, FakeMediaSession, FakePlayerApp, FakeRadio, FakeRemote,
         FixedEntropy, InlineJobs, MemoryState, RecordedEvents, sample,
@@ -115,6 +115,11 @@ impl Rig {
 
     pub fn snapshot(&self) -> Arc<PlaybackSnapshot> {
         self.player.snapshot()
+    }
+
+    /// What the system is told, `None` without a media session.
+    pub fn activity(&self) -> Option<SessionActivity> {
+        self.session.shown().map(|shown| shown.activity)
     }
 
     pub fn status(&self) -> PlaybackStatus {

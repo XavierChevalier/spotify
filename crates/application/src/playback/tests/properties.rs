@@ -222,7 +222,7 @@ proptest! {
     fn events_about_anything_at_any_time_are_harmless(
         ops in prop::collection::vec(any_op(), 0..40),
         entries in prop::collection::vec(0u64..30, 40),
-        kinds in prop::collection::vec(0usize..7, 40),
+        kinds in prop::collection::vec(0usize..8, 40),
     ) {
         let (rig, jobs) = world();
         for ((op, entry), kind) in ops.iter().zip(entries).zip(kinds) {
@@ -235,6 +235,7 @@ proptest! {
                 3 => EngineEvent::Paused { position: secs(500) },
                 4 => EngineEvent::NextNeeded { entry },
                 5 => EngineEvent::Finished { entry },
+                6 => EngineEvent::NextFailed { entry, error: PortError::NotFound },
                 _ => EngineEvent::Failed { entry, error: PortError::NotFound },
             });
             for snapshot in rig.snapshots() {

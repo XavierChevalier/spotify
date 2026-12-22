@@ -184,6 +184,8 @@ impl Outlet {
 
 #[cfg(test)]
 mod tests {
+    use std::time::Duration;
+
     use super::*;
 
     const RATE: u32 = 1_000; // A fade lasts 20 frames.
@@ -333,8 +335,9 @@ mod tests {
         inlet.write(&level(1.0, 100));
         inlet.wake_at(50);
         pull(&mut outlet, 49);
+        assert!(wakes.recv_timeout(Duration::from_millis(100)).is_err());
         pull(&mut outlet, 1);
-        wakes.recv().unwrap();
+        wakes.recv_timeout(Duration::from_secs(20)).unwrap();
         engine.join().unwrap();
     }
 }

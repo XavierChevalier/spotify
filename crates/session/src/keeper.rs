@@ -67,16 +67,20 @@ impl SessionKeeper {
         Ok(NativeLogin { user: opened.user, credentials: opened.credentials })
     }
 
-    /// Opens a session from credentials returned by [`sign_in`](Self::sign_in). They are kept
-    /// even without network, so that the session opens once it is back.
-    pub fn resume(&self, credentials: &Secret) -> PortResult<()> {
+    /// Replaces the account by the one of credentials returned by [`sign_in`](Self::sign_in). The
+    /// session opens when it is needed.
+    pub fn use_credentials(&self, credentials: &Secret) {
         self.replace(None, Some(credentials.clone()), None);
-        self.current().map(drop)
     }
 
     /// Closes the session and forgets the account.
     pub fn sign_out(&self) {
         self.replace(None, None, None);
+    }
+
+    /// Has credentials, and the service did not refuse them.
+    pub fn is_available(&self) -> bool {
+        self.state.lock().credentials.is_some()
     }
 
     pub fn is_connected(&self) -> bool {
@@ -183,7 +187,9 @@ mod tests {
         let connector = FakeConnector::default();
         let keeper = keeper(&connector);
         assert_eq!(keeper.current().err(), Some(PortError::Unauthorized));
-        keeper.resume(&Secret::new(CREDENTIALS)).unwrap();
+        keeper.use_credentials(&Secret::new(CREDENTIALS));
+        assert!(keeper.is_available() && !keeper.is_connected());
+        keeper.current().unwrap();
         let service = keeper.current().unwrap();
         keeper.sign_out();
         assert!(!service.is_alive());
@@ -196,8 +202,9 @@ mod tests {
         let connector = FakeConnector::default();
         let keeper = keeper(&connector);
         connector.fail_next(PortError::Offline);
-        assert_eq!(keeper.resume(&Secret::new(CREDENTIALS)), Err(PortError::Offline));
-        assert!(!keeper.is_connected());
+        keeper.use_credentials(&Secret::new(CREDENTIALS));
+        assert_eq!(keeper.current().err(), Some(PortError::Offline));
+        assert!(keeper.is_available() && !keeper.is_connected());
         assert!(keeper.current().is_ok());
     }
 
@@ -206,8 +213,11 @@ mod tests {
         let connector = FakeConnector::default();
         let keeper = keeper(&connector);
         connector.fail_next(PortError::Unauthorized);
-        assert_eq!(keeper.resume(&Secret::new(CREDENTIALS)), Err(PortError::Unauthorized));
-        assert_eq!(keeper.current().err(), Some(PortError::Unauthorized));
+        keeper.use_credentials(&Secret::new(CREDENTIALS));
+        for _ in 0..2 {
+            assert_eq!(keeper.current().err(), Some(PortError::Unauthorized));
+        }
+        assert!(!keeper.is_available());
         assert_eq!(connector.logins(), [CREDENTIALS]);
     }
 
@@ -215,7 +225,8 @@ mod tests {
     fn a_failed_sign_in_keeps_the_open_session() {
         let connector = FakeConnector::default();
         let keeper = keeper(&connector);
-        keeper.resume(&Secret::new(CREDENTIALS)).unwrap();
+        keeper.use_credentials(&Secret::new(CREDENTIALS));
+        keeper.current().unwrap();
         connector.fail_next(PortError::Offline);
         assert_eq!(keeper.sign_in(&Secret::new(TOKEN)), Err(PortError::Offline));
         assert!(keeper.is_connected());

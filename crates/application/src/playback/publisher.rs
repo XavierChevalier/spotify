@@ -3,7 +3,10 @@ use std::{sync::Arc, time::Duration};
 use sillon_domain::TrackId;
 
 use super::core::Cx;
-use crate::{AppEvent, PlaybackSnapshot, PlaybackStatus, ports::MediaSessionState};
+use crate::{
+    AppEvent, Output, PlaybackSnapshot, PlaybackStatus,
+    ports::{MediaSessionState, SessionActivity},
+};
 
 /// How far the position may be from what listeners extrapolate before they are told.
 const TOLERANCE: Duration = Duration::from_millis(250);
@@ -22,6 +25,7 @@ pub(super) struct Publisher {
     /// The media session needs an update even if the snapshot did not change.
     session_changed: bool,
     has_session: bool,
+    activity: SessionActivity,
 }
 
 impl Publisher {
@@ -32,6 +36,7 @@ impl Publisher {
             dismissed: true,
             session_changed: false,
             has_session: false,
+            activity: SessionActivity::Paused,
         }
     }
 
@@ -54,9 +59,15 @@ impl Publisher {
         self.session_changed = true;
     }
 
-    pub fn publish(&mut self, snapshot: PlaybackSnapshot, cx: &mut Cx<'_>) {
-        if matches!(snapshot.status, PlaybackStatus::Playing | PlaybackStatus::Buffering) {
+    pub fn publish(&mut self, snapshot: PlaybackSnapshot, interrupted: bool, cx: &mut Cx<'_>) {
+        if snapshot.output == Output::InApp
+            && matches!(snapshot.status, PlaybackStatus::Playing | PlaybackStatus::Buffering)
+        {
             self.dismissed = false;
+        }
+        let activity = activity(snapshot.status, interrupted);
+        if std::mem::replace(&mut self.activity, activity) != activity {
+            self.session_changed = true;
         }
         if differs(&self.snapshot, &snapshot, cx.now) {
             self.snapshot = Arc::new(snapshot);
@@ -73,8 +84,13 @@ impl Publisher {
         }
     }
 
+    /// `None` when the sound is made elsewhere: the device has its own controls, and taking the
+    /// audio output of the phone would silence the official app.
     fn session(&self, now: Duration) -> Option<MediaSessionState> {
         let snapshot = &*self.snapshot;
+        if snapshot.output != Output::InApp {
+            return None;
+        }
         let track = &snapshot.current.as_ref()?.track;
         Some(MediaSessionState {
             title: Arc::clone(&track.title),
@@ -83,11 +99,21 @@ impl Publisher {
             artwork_url: track.album.artwork.url_for(ARTWORK_WIDTH).cloned(),
             duration: track.duration,
             position: snapshot.position_at(now),
-            playing: snapshot.status == PlaybackStatus::Playing,
+            activity: self.activity,
             liked: self.liked.as_ref() == Some(&track.id),
             shuffle: snapshot.shuffled,
             repeat: snapshot.repeat,
         })
+    }
+}
+
+/// `interrupted`: silent because another app needs the output, until it gives it back.
+const fn activity(status: PlaybackStatus, interrupted: bool) -> SessionActivity {
+    match status {
+        PlaybackStatus::Playing => SessionActivity::Playing,
+        PlaybackStatus::Buffering => SessionActivity::Loading,
+        _ if interrupted => SessionActivity::Interrupted,
+        _ => SessionActivity::Paused,
     }
 }
 

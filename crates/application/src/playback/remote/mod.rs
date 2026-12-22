@@ -54,6 +54,9 @@ pub(super) struct RemotePlayback {
     echoes: u8,
     /// Commands to send, each with what to believe once it is acknowledged.
     pending: VecDeque<(Command, Belief)>,
+    /// Playback left a device that was playing: it has to be told to stop, once whatever is on
+    /// its way has arrived. Whether it does is no longer our concern.
+    farewell: bool,
     /// A command is on its way.
     sending: bool,
     /// Changes with each command: tells an answer given before it.
@@ -131,7 +134,18 @@ impl RemotePlayback {
     /// Sends the next command, if the previous one arrived.
     pub fn settle(&mut self, cx: &mut Cx<'_>) {
         let searching = self.search.is_some_and(|search| search.step != SearchStep::Found);
-        if self.sending || searching {
+        if self.sending {
+            return;
+        }
+        if self.take_farewell() {
+            self.sending = true;
+            cx.job(|core| {
+                Self::say_farewell(&*core.ports.remote);
+                core.update(|state, _| state.remote.sending = false);
+            });
+            return;
+        }
+        if searching {
             return;
         }
         let Some((command, after)) = self.pending.pop_front() else { return };
@@ -141,6 +155,17 @@ impl RemotePlayback {
             let result = command.send(&*core.ports.remote);
             core.update(|state, cx| state.remote.on_sent(epoch, command, after, result, cx));
         });
+    }
+
+    /// Whether a device has to be told to stop. Asked once: the caller does it.
+    pub const fn take_farewell(&mut self) -> bool {
+        std::mem::replace(&mut self.farewell, false)
+    }
+
+    pub fn say_farewell(remote: &dyn RemotePlayer) {
+        if let Err(error) = Command::Pause.send(remote) {
+            log::info!("the device left behind was not paused: {error}");
+        }
     }
 
     // --- Commands --------------------------------------------------------------------------
@@ -568,6 +593,7 @@ impl Strategy for RemotePlayback {
         self.polls.ask_now(cx.now);
         self.order_known = false;
         if session.playing {
+            self.farewell = false;
             self.start(cx.now);
         }
     }
@@ -575,12 +601,10 @@ impl Strategy for RemotePlayback {
     fn hand_over(&mut self, cx: &mut Cx<'_>) -> Session {
         self.epoch += 1;
         self.revision += 1;
-        self.search = None;
+        let has_device = self.search.take().is_none();
         self.pending.clear();
         let playing = self.belief.wants_play();
-        if playing && self.belief.live {
-            self.pending.push_back((Command::Pause, Belief::default()));
-        }
+        self.farewell |= playing && self.belief.live && has_device;
         self.confirmed = Belief::default();
         let belief = std::mem::take(&mut self.belief);
         let position = belief.playhead().position_at(cx.now);

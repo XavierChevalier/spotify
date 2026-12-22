@@ -44,6 +44,17 @@ mod refusal {
     }
 
     #[test]
+    fn says_nothing_about_the_next_account() {
+        let rig = with_speaker();
+        rig.play("a", 0);
+        rig.engine.fail(PortError::NativePlaybackRefused);
+        rig.player.reset();
+        assert!(!rig.player.is_in_app_refused());
+        rig.play("x", 0);
+        assert_eq!(rig.engine.track(), "x");
+    }
+
+    #[test]
     fn does_not_start_music_that_was_paused_meanwhile() {
         let rig = with_speaker();
         rig.player.play(album(), sample::tracks("a"), None, None);
@@ -220,5 +231,60 @@ mod choice {
         jobs.run_all();
         assert_eq!((rig.notices(), rig.remote.track()), (vec![], ("a".into(), true)));
         assert_eq!((rig.position(), rig.upcoming().as_str()), (secs(20), "b"));
+    }
+}
+
+mod farewell {
+    use super::*;
+
+    #[test]
+    fn a_device_picked_by_someone_is_not_a_choice_of_the_next_one() {
+        let rig = with_speaker();
+        rig.play("a", 0);
+        rig.player.transfer("sp".into());
+        rig.player.reset();
+        assert!(!rig.remote.track().1);
+        rig.play("x", 0);
+        assert_eq!(rig.engine.track(), "x");
+    }
+
+    #[test]
+    fn nothing_is_stopped_nor_reported_when_no_device_was_found() {
+        let rig = Setup::default().build();
+        rig.player.play(album(), sample::tracks("a"), None, None);
+        rig.player.set_in_app_enabled(true);
+        rig.engine.start();
+        rig.wait(3);
+        assert_eq!((rig.status(), rig.notices()), (PlaybackStatus::Playing, vec![]));
+    }
+
+    #[test]
+    fn a_device_that_does_not_stop_is_nobody_s_business() {
+        let rig = Rig::remote();
+        rig.play("a", 0);
+        rig.notices();
+        rig.remote.fail_next(PortError::Unauthorized);
+        rig.player.reset();
+        assert_eq!(rig.notices(), []);
+    }
+
+    #[test]
+    fn a_late_farewell_does_not_disturb_what_follows() {
+        let jobs = Arc::new(QueuedJobs::default());
+        let rig = Setup { jobs: jobs.clone(), ..Setup::default() }.build();
+        rig.remote.add_device(sample::device("sp"));
+        rig.play("a b", 0);
+        jobs.run_all();
+        rig.player.set_volume(30);
+        rig.player.set_in_app_enabled(true);
+        rig.player.pause();
+        rig.player.transfer("sp".into());
+        jobs.run_all();
+        assert_eq!((rig.current().as_str(), rig.status()), ("a", PlaybackStatus::Paused));
+        assert!(!rig.remote.track().1);
+        rig.remote.fail_next(PortError::Offline);
+        rig.player.toggle();
+        jobs.run_all();
+        assert_eq!((rig.current().as_str(), rig.upcoming().as_str()), ("a", "b"));
     }
 }

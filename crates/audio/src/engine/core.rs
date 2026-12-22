@@ -447,7 +447,7 @@ impl Core {
         let failed = next.and_then(|next| Some((next.entry, next.failure()?.clone())));
         if let Some((entry, error)) = failed {
             self.mixer.set_next(None);
-            self.emit(EngineEvent::Failed { entry, error });
+            self.emit(EngineEvent::NextFailed { entry, error });
         }
     }
 

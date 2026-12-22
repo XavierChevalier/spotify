@@ -23,6 +23,24 @@ import android.os.Build
 import android.os.Bundle
 import android.os.IBinder
 import android.os.PowerManager
+import android.util.Log
+
+/** What the music asks of the system. Same order as in Rust, which sends the rank. */
+enum class SessionActivity {
+    PLAYING,
+    LOADING,
+
+    /** Silent until another app gives the output back. */
+    INTERRUPTED,
+    PAUSED,
+    ;
+
+    /** Music is wanted now: it takes the output, and the phone stays awake. */
+    val wantsSound get() = this == PLAYING || this == LOADING
+
+    /** It goes on by itself. From the background, the system only lets a service that never left it. */
+    val staysInForeground get() = this != PAUSED
+}
 
 data class NowPlaying(
     val title: String,
@@ -31,7 +49,7 @@ data class NowPlaying(
     val artworkPath: String?,
     val durationMs: Long,
     val positionMs: Long,
-    val playing: Boolean,
+    val activity: SessionActivity,
     val liked: Boolean,
 )
 
@@ -46,6 +64,7 @@ class PlaybackService : Service() {
     private lateinit var focus: AudioFocusRequest
     private lateinit var wakeLock: PowerManager.WakeLock
     private var hasFocus = false
+    private var inForeground = false
     private var watchingNoise = false
     private var artworkPath: String? = null
     private var artwork: Bitmap? = null
@@ -80,7 +99,7 @@ class PlaybackService : Service() {
                 setCallback(SessionCallback)
                 isActive = true
             }
-        getSystemService(NotificationManager::class.java).createNotificationChannel(
+        notifications().createNotificationChannel(
             NotificationChannel(
                 CHANNEL,
                 getString(R.string.playback_channel),
@@ -91,19 +110,16 @@ class PlaybackService : Service() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        intent?.getIntExtra(EXTRA_COMMAND, NO_COMMAND)?.let { code ->
-            Command.entries.firstOrNull { it.code == code }?.send()
-        }
-        starting = false
+        val command = intent?.getIntExtra(EXTRA_COMMAND, NO_COMMAND)
+        Command.entries.firstOrNull { it.code == command }?.send()
+        // Dismissed: showing it once more would bring back what the user just swiped away.
+        if (command == Command.STOP.code) pending = null
         val state = pending
-        if (state != null) {
-            show(state)
-        } else {
-            // Ended before it could start. The system still wants the notification it was promised:
-            // without it, the whole app crashes.
-            startForeground(notification(NOTHING))
-            stopSelf()
-        }
+        // The system was promised a notification, whatever happened since: without it, the whole
+        // app crashes.
+        if (starting) enterForeground(notification(state ?: NOTHING))
+        starting = false
+        if (state != null) show(state) else stopSelf()
         // Without the Rust side there is nothing to resume: never restart alone.
         return START_NOT_STICKY
     }
@@ -113,8 +129,11 @@ class PlaybackService : Service() {
 
     override fun onDestroy() {
         running = null
-        setPlaying(false)
+        setSounding(false)
         audio.abandonAudioFocusRequest(focus)
+        stopForeground(STOP_FOREGROUND_REMOVE)
+        // Paused, it was no longer tied to the service: it would outlive the app.
+        notifications().cancel(NOTIFICATION)
         session.release()
         super.onDestroy()
     }
@@ -140,27 +159,51 @@ class PlaybackService : Service() {
                 .setActions(ACTIONS)
                 .addCustomAction(LIKE, getString(likeLabel(state)), likeIcon(state))
                 .setState(
-                    if (state.playing) PlaybackState.STATE_PLAYING else PlaybackState.STATE_PAUSED,
+                    when (state.activity) {
+                        SessionActivity.PLAYING -> PlaybackState.STATE_PLAYING
+                        SessionActivity.LOADING -> PlaybackState.STATE_BUFFERING
+                        SessionActivity.INTERRUPTED, SessionActivity.PAUSED -> PlaybackState.STATE_PAUSED
+                    },
                     state.positionMs,
-                    if (state.playing) 1f else 0f,
+                    if (state.activity == SessionActivity.PLAYING) 1f else 0f,
                 ).build(),
         )
-        startForeground(notification(state))
-        setPlaying(state.playing)
+        if (state.activity.staysInForeground && !inForeground) {
+            enterForeground(notification(state))
+        } else {
+            notifications().notify(NOTIFICATION, notification(state))
+        }
+        setSounding(state.activity.wantsSound)
         // Paused: the notification stays but can be dismissed, and the process can be reclaimed.
-        if (!state.playing) stopForeground(STOP_FOREGROUND_DETACH)
+        if (!state.activity.staysInForeground) leaveForeground()
     }
 
-    private fun startForeground(notification: Notification) {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            startForeground(NOTIFICATION, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK)
-        } else {
-            startForeground(NOTIFICATION, notification)
+    /**
+     * Refused by the system when Sillon is in the background for too long. Music then goes on for
+     * as long as the process lives, which is better than a crash.
+     */
+    private fun enterForeground(notification: Notification) {
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                startForeground(NOTIFICATION, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK)
+            } else {
+                startForeground(NOTIFICATION, notification)
+            }
+            inForeground = true
+        } catch (refused: IllegalStateException) {
+            Log.w(TAG, "the service stays in the background", refused)
         }
     }
 
-    private fun setPlaying(playing: Boolean) {
-        if (playing) {
+    private fun leaveForeground() {
+        inForeground = false
+        stopForeground(STOP_FOREGROUND_DETACH)
+    }
+
+    private fun notifications() = getSystemService(NotificationManager::class.java)
+
+    private fun setSounding(sounding: Boolean) {
+        if (sounding) {
             if (!hasFocus) {
                 hasFocus = audio.requestAudioFocus(focus) == AudioManager.AUDIOFOCUS_REQUEST_GRANTED
                 if (!hasFocus) Command.FOCUS_LOST.send()
@@ -170,9 +213,9 @@ class PlaybackService : Service() {
         } else if (wakeLock.isHeld) {
             wakeLock.release()
         }
-        if (playing != watchingNoise) {
-            watchingNoise = playing
-            if (playing) {
+        if (sounding != watchingNoise) {
+            watchingNoise = sounding
+            if (sounding) {
                 registerReceiver(noisy, IntentFilter(AudioManager.ACTION_AUDIO_BECOMING_NOISY))
             } else {
                 unregisterReceiver(noisy)
@@ -190,14 +233,18 @@ class PlaybackService : Service() {
                 hasFocus = false
                 Command.FOCUS_LOST.send()
             }
-            AudioManager.AUDIOFOCUS_LOSS_TRANSIENT -> Command.FOCUS_LOST_TRANSIENT.send()
+            AudioManager.AUDIOFOCUS_LOSS_TRANSIENT -> {
+                // The system gives it back at the end. Pressing play before that asks again.
+                hasFocus = false
+                Command.FOCUS_LOST_TRANSIENT.send()
+            }
             // AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK: the system lowers the volume by itself.
         }
     }
 
     private fun notification(state: NowPlaying): Notification {
         val playPause =
-            if (state.playing) {
+            if (state.activity.wantsSound) {
                 action(R.drawable.ic_pause, R.string.action_pause, Command.PAUSE)
             } else {
                 action(R.drawable.ic_play, R.string.action_play, Command.PLAY)
@@ -210,7 +257,7 @@ class PlaybackService : Service() {
             .setLargeIcon(artwork)
             .setColor(getColor(R.color.ink))
             .setVisibility(Notification.VISIBILITY_PUBLIC)
-            .setOngoing(state.playing)
+            .setOngoing(state.activity.staysInForeground)
             .setShowWhen(false)
             .setContentIntent(openApp())
             .setDeleteIntent(command(Command.STOP))
@@ -270,6 +317,7 @@ class PlaybackService : Service() {
     }
 
     companion object {
+        private const val TAG = "PlaybackService"
         private const val CHANNEL = "playback"
         private const val NOTIFICATION = 1
         private const val EXTRA_COMMAND = "command"
@@ -291,7 +339,7 @@ class PlaybackService : Service() {
 
         /** Asked to start, and not there yet. */
         private var starting = false
-        private val NOTHING = NowPlaying("", "", "", null, 0, 0, playing = false, liked = false)
+        private val NOTHING = NowPlaying("", "", "", null, 0, 0, SessionActivity.PAUSED, liked = false)
 
         fun publish(context: Context, state: NowPlaying) {
             pending = state
@@ -299,10 +347,17 @@ class PlaybackService : Service() {
             when {
                 service != null -> service.show(state)
                 // Paused before anything was shown: no notification out of nowhere.
-                state.playing && !starting -> {
-                    starting = true
-                    context.startForegroundService(Intent(context, PlaybackService::class.java))
-                }
+                state.activity.wantsSound && !starting -> start(context)
+            }
+        }
+
+        private fun start(context: Context) {
+            try {
+                context.startForegroundService(Intent(context, PlaybackService::class.java))
+                starting = true
+            } catch (refused: IllegalStateException) {
+                // From the background for too long. Tried again at the next change.
+                Log.w(TAG, "the service cannot start", refused)
             }
         }
 

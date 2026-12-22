@@ -46,7 +46,8 @@ impl Controller {
 
     pub(super) fn sign_out(&mut self) {
         self.cases.preferences.update(|preferences| preferences.in_app_playback = false);
-        self.cases.account.sign_out();
+        let account = Arc::clone(&self.cases.account);
+        self.cases.player.leave(move || account.sign_out());
     }
 
     pub(super) fn account_changed(&mut self, state: AccountState) {
@@ -72,10 +73,9 @@ impl Controller {
                     self.load_page();
                     self.connect_in_app();
                 }
-                // Told again when the in-app session opens.
-                if self.cases.native.is_connected() {
-                    self.cases.player.set_in_app_enabled(true);
-                }
+                // Told again when the in-app session opens, or is refused. It does not have to be
+                // open yet: a track asked for meanwhile waits for it.
+                self.cases.player.set_in_app_enabled(self.cases.native.is_available());
             }
             AccountState::SignedOut if was_signed_in => self.forget_user(),
             AccountState::SignedOut | AccountState::Authorizing => {}
@@ -116,7 +116,9 @@ impl Controller {
         if self.cases.player.mode() == PlaybackMode::Remote {
             self.cases.player.set_mode(PlaybackMode::Automatic);
         }
-        if !self.cases.account.connect_in_app() {
+        if self.cases.account.connect_in_app() {
+            self.cases.player.set_in_app_enabled(true);
+        } else {
             self.cases.account.begin(AuthorizationScope::InAppPlayback);
         }
         self.touch(&[Region::Shell, Region::Onboarding, Region::Settings]);

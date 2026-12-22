@@ -6,6 +6,7 @@ use super::{
     PlaybackMode, SleepTimer,
     core::Core,
     journal::Saved,
+    remote::RemotePlayback,
     state::State,
     strategy::{Place, QueueEdit, Selection},
 };
@@ -259,6 +260,20 @@ impl Player {
     /// Stops and forgets the queue, including the saved one (sign-out).
     pub fn reset(&self) {
         self.0.update(State::reset);
+    }
+
+    /// Same as [`reset`](Self::reset) for good, then runs `then`: telling a device to stop takes
+    /// the account that is about to go.
+    pub fn leave(&self, then: impl FnOnce() + Send + 'static) {
+        if self.0.update(State::leave) {
+            let core = Arc::clone(&self.0);
+            self.0.ports.jobs.run(Box::new(move || {
+                RemotePlayback::say_farewell(&*core.ports.remote);
+                then();
+            }));
+        } else {
+            then();
+        }
     }
 
     pub fn on_engine_event(&self, event: EngineEvent) {

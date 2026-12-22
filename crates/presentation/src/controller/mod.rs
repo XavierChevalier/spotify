@@ -256,6 +256,7 @@ impl Controller {
             Intent::Paused => {
                 self.visible = false;
                 self.cases.player.set_foreground(false);
+                self.cases.account.set_foreground(false);
             }
             Intent::Tick => self.tick(),
             Intent::Online(online) => self.set_online(online),
@@ -405,6 +406,7 @@ impl Controller {
     fn resumed(&mut self) {
         self.visible = true;
         self.cases.player.set_foreground(true);
+        self.cases.account.set_foreground(true);
         self.touch(&[Region::Home, Region::Player, Region::Queue, Region::Lyrics]);
         if !self.is_signed_in() {
             return;

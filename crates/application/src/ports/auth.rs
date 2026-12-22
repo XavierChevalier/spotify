@@ -101,10 +101,19 @@ pub trait NativeSession: Send + Sync {
     /// Opens the session from a fresh access token.
     fn connect_with_token(&self, token: &Secret) -> PortResult<NativeLogin>;
 
-    fn connect_with_credentials(&self, credentials: &Secret) -> PortResult<()>;
+    /// Replaces the account. Does not use the network: the session opens when it is needed, or
+    /// with [`connect`](Self::connect).
+    fn use_credentials(&self, credentials: &Secret);
+
+    /// Opens the session with the credentials given before, unless it is open.
+    fn connect(&self) -> PortResult<()>;
+
+    /// Has credentials that were not refused: a track asked for now will find a session.
+    fn is_available(&self) -> bool;
 
     fn is_connected(&self) -> bool;
 
+    /// Closes the session and forgets the credentials.
     fn disconnect(&self);
 }
 

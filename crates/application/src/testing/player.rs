@@ -10,7 +10,7 @@ use sillon_domain::{Device, DeviceId, EntryId, MediaUri, PlayContext, RepeatMode
 
 use super::sample;
 use crate::ports::{
-    AudioEngine, AudioSettings, Clock, EngineEvent, EngineEventSink, MediaSession,
+    AccessTokens, AudioEngine, AudioSettings, Clock, EngineEvent, EngineEventSink, MediaSession,
     MediaSessionState, PlayRequest, PlayerAppLauncher, PortError, PortResult, RadioProvider,
     RemotePlayer, RemoteState,
 };
@@ -203,6 +203,7 @@ impl AudioEngine for FakeEngine {
 /// account, call the [`RemotePlayer`] methods directly.
 pub struct FakeRemote {
     clock: Arc<dyn Clock>,
+    tokens: Mutex<Option<Arc<dyn AccessTokens>>>,
     service: Mutex<Service>,
 }
 
@@ -247,7 +248,12 @@ impl FakeRemote {
 
     /// No device yet: see [`add_device`](Self::add_device).
     pub fn new(clock: Arc<dyn Clock>) -> Self {
-        Self { clock, service: Mutex::default() }
+        Self { clock, tokens: Mutex::default(), service: Mutex::default() }
+    }
+
+    /// From now on, every call needs a token, as the service does.
+    pub fn require_tokens(&self, tokens: Arc<dyn AccessTokens>) {
+        *self.tokens.lock() = Some(tokens);
     }
 
     /// The device is switched on. Replaces the one with the same id.
@@ -301,6 +307,8 @@ impl FakeRemote {
     }
 
     fn call<T>(&self, act: impl FnOnce(&mut Service) -> PortResult<T>) -> PortResult<T> {
+        let tokens = self.tokens.lock().clone();
+        tokens.map_or(Ok(()), |tokens| tokens.access_token().map(drop))?;
         let mut service = self.service.lock();
         if let Some(error) = service.next_failures.pop_front().or_else(|| service.outage.clone()) {
             return Err(error);

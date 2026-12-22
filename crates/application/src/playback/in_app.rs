@@ -131,11 +131,12 @@ impl InAppPlayback {
             EngineEvent::Failed { entry, error } if self.is_loaded(entry) => {
                 return self.on_failed(error, cx);
             }
-            EngineEvent::Failed { entry, error } => self.on_next_failed(entry, &error, cx),
+            EngineEvent::NextFailed { entry, error } => self.on_next_failed(entry, &error, cx),
             EngineEvent::Position { .. }
             | EngineEvent::Buffering { .. }
             | EngineEvent::NextNeeded { .. }
-            | EngineEvent::Finished { .. } => {}
+            | EngineEvent::Finished { .. }
+            | EngineEvent::Failed { .. } => {}
         }
         Refused(false)
     }

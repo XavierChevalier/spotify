@@ -644,6 +644,23 @@ fn authorizing_in_app_playback_connects_and_keeps_the_credentials() {
 }
 
 #[test]
+fn an_authorization_given_in_the_browser_waits_for_the_app_to_be_back_in_front() {
+    let world = World::signed_in();
+    let exchanges = world.outside.identity.script.calls(IdentityCall::Exchange);
+    world.account.begin(AuthorizationScope::InAppPlayback);
+    world.account.set_foreground(false);
+    world.approve();
+    world.outside.jobs.run_all();
+    assert_eq!(world.outside.identity.script.calls(IdentityCall::Exchange), exchanges);
+
+    world.account.set_foreground(true);
+    world.outside.jobs.run_all();
+    assert!(world.outside.native.is_connected());
+    world.account.set_foreground(true);
+    assert!(!world.outside.jobs.run_one(), "a code is used once");
+}
+
+#[test]
 fn in_app_playback_with_another_account_does_not_go_unnoticed() {
     let world = World::signed_in();
     world.outside.native.set_user(other_user().id);
@@ -689,7 +706,9 @@ fn revoked_in_app_credentials_are_forgotten_and_reported() {
     world.news();
     world.account.connect_in_app();
     world.outside.jobs.run_all();
-    assert_eq!(world.news(), [failed(PortError::Unauthorized)]);
+    let news = [signed_in_as(sample::user()), failed(PortError::Unauthorized)];
+    assert_eq!(world.news(), news);
+    assert!(!world.outside.native.is_available());
     assert!(!world.account.connect_in_app(), "the user has to authorize again");
 }
 
@@ -698,7 +717,7 @@ fn in_app_credentials_survive_a_missing_network() {
     let world = World::signed_in();
     world.enable_in_app();
     world.outside.native.disconnect();
-    world.outside.native.script.fail(NativeCall::ConnectWithCredentials, PortError::Offline);
+    world.outside.native.script.fail(NativeCall::Connect, PortError::Offline);
     world.news();
     world.account.connect_in_app();
     world.outside.jobs.run_all();
@@ -722,7 +741,7 @@ fn signing_out_before_in_app_playback_connects_leaves_it_disconnected() {
     world.outside.native.disconnect();
     let account = world.account.clone();
     let sign_out = move || account.sign_out();
-    world.outside.native.script.before(NativeCall::ConnectWithCredentials, sign_out);
+    world.outside.native.script.before(NativeCall::Connect, sign_out);
     world.account.connect_in_app();
     world.outside.jobs.run_all();
     assert!(!world.outside.native.is_connected());

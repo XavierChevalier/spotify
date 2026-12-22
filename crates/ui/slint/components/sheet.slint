@@ -189,6 +189,14 @@ component ActionsSheet inherits Rectangle {
 }
 
 component PickerSheet inherits Rectangle {
+    // The same sheet may open again while it leaves.
+    private property <SheetKind> kind: Sheet.kind;
+    changed kind => {
+        if root.kind == SheetKind.playlist-picker {
+            list.content-y = 0px;
+        }
+    }
+
     VerticalLayout {
         HorizontalLayout {
             padding-left: Theme.gap-xl;
@@ -204,8 +212,8 @@ component PickerSheet inherits Rectangle {
                 Sheet.new-playlist-with-track();
             }
         }
-        Flickable {
-            height: min(self.content-height, 340px);
+        list := Flickable {
+            preferred-height: min(self.content-height, 340px);
             content-height: Sheet.playlists.length * 68px;
             for card[i] in Sheet.playlists: CardRow {
                 y: i * 68px;
@@ -403,6 +411,7 @@ export component SheetHost inherits Rectangle {
         if root.open {
             root.shown = Sheet.kind;
             root.drag = 0px;
+            flick.content-y = 0px;
         }
     }
     private property <SheetKind> kind: Sheet.kind;
@@ -473,10 +482,11 @@ export component SheetHost inherits Rectangle {
                     opacity: 0.5;
                 }
             }
-            // Scrolls when the window is too short for the sheet.
-            Flickable {
-                preferred-height: self.content-height;
-                content-height: content.preferred-height;
+            // Scrolls when the window is too short for the sheet. The playlists scroll by themselves,
+            // under their title: a list inside another would not get the finger.
+            flick := Flickable {
+                preferred-height: content.preferred-height;
+                content-height: root.shown == SheetKind.playlist-picker ? self.height : content.preferred-height;
                 content := VerticalLayout {
                     if root.shown == SheetKind.actions: ActionsSheet { }
                     if root.shown == SheetKind.playlist-picker: PickerSheet { }

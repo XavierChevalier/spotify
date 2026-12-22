@@ -43,6 +43,8 @@ pub const ALL: &[(&str, Test)] = &[
     ("the_page_of_the_browser_can_be_opened_again", the_page_of_the_browser_can_be_opened_again),
     ("side_bars_cover_no_button", side_bars_cover_no_button),
     ("a_sheet_scrolls_in_a_short_window", a_sheet_scrolls_in_a_short_window),
+    ("a_sheet_opens_at_its_top", a_sheet_opens_at_its_top),
+    ("every_playlist_can_be_chosen", every_playlist_can_be_chosen),
     ("pulling_a_page_down_refreshes_it", pulling_a_page_down_refreshes_it),
     ("a_small_or_late_pull_does_nothing", a_small_or_late_pull_does_nothing),
     ("a_finger_that_rests_can_still_scroll", a_finger_that_rests_can_still_scroll),
@@ -529,6 +531,81 @@ fn a_sheet_scrolls_in_a_short_window(stage: &mut Stage) {
     assert_eq!(stage.intents(), [Intent::CloseSheet]);
     stage.tap_at(at(195.0, 35.0));
     assert_eq!(stage.intents(), [Intent::CloseSheet], "there is room left to tap outside");
+}
+
+fn a_sheet_opens_at_its_top(stage: &mut Stage) {
+    home(stage);
+    stage.resize(390.0, 360.0, LogicalEdges::new(30.0, 20.0, 0.0, 0.0));
+    let open = |view: SheetView| {
+        stage.draw(ViewUpdate::Sheet(Some(view)));
+        stage.settle();
+    };
+    let start = at(195.0, 320.0);
+    let scroll = || stage.swipe(start, below(start, -50.0), SLOWLY);
+
+    open(content::actions());
+    let first = stage.extent_of("Play next");
+    scroll();
+    assert!(stage.extent_of("Play next") != first, "the menu scrolled");
+    stage.draw(ViewUpdate::Sheet(None));
+    stage.settle();
+    open(content::actions());
+    assert_eq!(stage.extent_of("Play next"), first);
+
+    // One sheet leads to the other.
+    scroll();
+    open(picker());
+    let first = stage.extent_of(&playlist(0));
+    assert!(first.0 > stage.extent_of("New playlist").1 - 1.0);
+    scroll();
+    assert!(stage.extent_of(&playlist(0)) != first, "the playlists scrolled");
+    // Opened again before it has finished to leave.
+    stage.draw(ViewUpdate::Sheet(None));
+    stage.wait(Duration::from_millis(100));
+    open(picker());
+    assert_eq!(stage.extent_of(&playlist(0)), first);
+}
+
+const PLAYLISTS: usize = 20;
+
+fn picker() -> SheetView {
+    let playlists = (0..PLAYLISTS).map(|n| content::album(&format!("Liste{n}"), "Camille"));
+    SheetView::PlaylistPicker { playlists: playlists.collect() }
+}
+
+fn playlist(number: usize) -> String {
+    format!("Liste{number}, Album · Camille · 2024")
+}
+
+fn every_playlist_can_be_chosen(stage: &mut Stage) {
+    home(stage);
+    let last = content::album(&format!("Liste{}", PLAYLISTS - 1), "Camille").uri;
+    for (width, height, covered) in [
+        (390.0, 844.0, LogicalEdges::default()),
+        // Side by side with another app, above or below it.
+        (360.0, 390.0, LogicalEdges::new(24.0, 0.0, 0.0, 0.0)),
+        (360.0, 390.0, LogicalEdges::new(0.0, 48.0, 0.0, 0.0)),
+    ] {
+        stage.resize(width, height, covered);
+        stage.draw(ViewUpdate::Sheet(Some(picker())));
+        stage.settle();
+        let title = stage.center_of("Add to a playlist");
+        for _ in 0..15 {
+            let start = at(180.0, height - covered.bottom - 30.0);
+            stage.swipe(start, below(start, -100.0), Duration::from_millis(100));
+            stage.settle();
+        }
+        let (_, bottom) = stage.extent_of(&playlist(PLAYLISTS - 1));
+        let end = height - covered.bottom;
+        assert!(bottom <= end, "{height}: the last playlist ends at {bottom}, not at {end}");
+        stage.tap(&playlist(PLAYLISTS - 1));
+        assert_eq!(stage.intents(), [Intent::Act(ItemAction::AddTo(last.clone()))], "{height}");
+
+        stage.swipe(title, below(title, 150.0), SLOWLY);
+        assert_eq!(stage.intents(), [Intent::CloseSheet], "{height}: dragged by its title");
+        stage.draw(ViewUpdate::Sheet(None));
+        stage.settle();
+    }
 }
 
 /// The pages that can be pulled down.

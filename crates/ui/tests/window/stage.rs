@@ -107,6 +107,13 @@ impl Stage {
         Self::receive_images();
     }
 
+    /// A long time during which nothing moves on screen, in one step.
+    #[allow(clippy::unused_self, reason = "as for `wait`")]
+    pub fn let_pass(&self, time: Duration) {
+        mock_elapsed_time(time);
+        Self::receive_images();
+    }
+
     /// Everything has settled.
     pub fn settle(&self) {
         self.picture();

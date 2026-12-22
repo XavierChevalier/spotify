@@ -369,7 +369,7 @@ fn the_end_of_the_results_asks_for_more(stage: &mut Stage) {
     for _ in 0..2 {
         results(stage, SearchView { has_more: false, ..found(40) });
         results(stage, found(40));
-        stage.wait(Duration::from_mins(1));
+        stage.let_pass(Duration::from_mins(1));
         assert_eq!(stage.intents(), [], "it is not asked for again by itself");
         stage.swipe(start, below(start, -500.0), Duration::from_millis(200));
         stage.settle();
@@ -582,20 +582,23 @@ fn every_playlist_can_be_chosen(stage: &mut Stage) {
     home(stage);
     let last = content::album(&format!("Liste{}", PLAYLISTS - 1), "Camille").uri;
     for (width, height, covered) in [
-        (390.0, 844.0, LogicalEdges::default()),
         // Side by side with another app, above or below it.
         (360.0, 390.0, LogicalEdges::new(24.0, 0.0, 0.0, 0.0)),
         (360.0, 390.0, LogicalEdges::new(0.0, 48.0, 0.0, 0.0)),
+        (390.0, 844.0, LogicalEdges::default()),
     ] {
         stage.resize(width, height, covered);
         stage.draw(ViewUpdate::Sheet(Some(picker())));
         stage.settle();
+        assert!(stage.shows(&playlist(0)) && !stage.shows(&playlist(PLAYLISTS - 1)));
         let title = stage.center_of("Add to a playlist");
         for _ in 0..15 {
             let start = at(180.0, height - covered.bottom - 30.0);
             stage.swipe(start, below(start, -100.0), Duration::from_millis(100));
-            stage.settle();
+            stage.wait(Duration::from_millis(200));
         }
+        stage.settle();
+        assert!(stage.shows(&playlist(PLAYLISTS - 1)), "{height}: the end is out of reach");
         let (_, bottom) = stage.extent_of(&playlist(PLAYLISTS - 1));
         let end = height - covered.bottom;
         assert!(bottom <= end, "{height}: the last playlist ends at {bottom}, not at {end}");

@@ -80,7 +80,7 @@ fn a_cover_that_is_gone_for_good_does_not_hold_up_the_others(stage: &mut Stage) 
     // Asked for less and less often: the next time is in four minutes.
     for seconds in [30, 60, 120] {
         stage.artwork().requests();
-        stage.wait(Duration::from_secs(seconds));
+        stage.let_pass(Duration::from_secs(seconds));
         stage.settle();
         assert_eq!(stage.artwork().requests(), ["Salins"], "after {seconds} s");
     }
@@ -92,15 +92,17 @@ fn a_cover_that_is_gone_for_good_does_not_hold_up_the_others(stage: &mut Stage) 
     stage.settle();
     assert!(stage.artwork().requested().contains("Ligne d’eau"));
     stage.artwork().lose(&["Salins"]);
-    stage.wait(Duration::from_secs(20));
+    stage.let_pass(Duration::from_secs(20));
     stage.settle();
     assert_eq!(stage.artwork().requests().len(), 0, "not at once");
-    stage.wait(Duration::from_secs(20));
+    stage.let_pass(Duration::from_secs(20));
     stage.settle();
     assert!(stage.artwork().requested().contains("Ligne d’eau"), "it is still missing");
 
     // What never comes is still asked for less and less.
-    stage.wait(Duration::from_mins(5));
+    for _ in 0..30 {
+        stage.let_pass(Duration::from_secs(10));
+    }
     stage.settle();
     let requests = stage.artwork().requests();
     assert!(requests.len() <= 4, "{requests:?}");

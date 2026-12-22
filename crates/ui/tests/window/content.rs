@@ -30,12 +30,18 @@ use sillon_presentation::{
 #[derive(Default)]
 pub struct Covers {
     unreachable: AtomicBool,
+    lost: Mutex<BTreeSet<String>>,
     requests: Mutex<Vec<String>>,
 }
 
 impl Covers {
     pub fn set_reachable(&self, reachable: bool) {
         self.unreachable.store(!reachable, Ordering::Relaxed);
+    }
+
+    /// The only pictures that cannot be had.
+    pub fn lose(&self, urls: &[&str]) {
+        *self.lost.lock().unwrap() = urls.iter().map(|url| (*url).to_owned()).collect();
     }
 
     /// Addresses asked for since the last call, in order.
@@ -52,7 +58,9 @@ impl Covers {
 impl ArtworkSource for Covers {
     fn request(&self, url: &str, done: Box<dyn FnOnce(Option<Vec<u8>>) + Send>) {
         self.requests.lock().unwrap().push(url.to_owned());
-        done((!self.unreachable.load(Ordering::Relaxed)).then(|| cover(url)));
+        let missing =
+            self.unreachable.load(Ordering::Relaxed) || self.lost.lock().unwrap().contains(url);
+        done((!missing).then(|| cover(url)));
     }
 }
 
